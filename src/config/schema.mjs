@@ -46,3 +46,67 @@ export function suggestClosestKey(unknown, candidates) {
   const maxDist = Math.max(2, Math.floor(unknown.length / 2));
   return best && bestDist <= maxDist ? `did you mean "${best}"?` : undefined;
 }
+
+export const WORKFLOW_KEYS = [
+  'version',
+  'name',
+  'description',
+  'extends',
+  'includes',
+  'env',
+  'vars',
+  'defaults',
+  'cache',
+  'plugins',
+  'concurrency',
+  'tasks',
+];
+
+export const TASK_KEYS = [
+  'cmd',
+  'run',
+  'description',
+  'deps',
+  'inputs',
+  'outputs',
+  'env',
+  'cwd',
+  'timeout',
+  'retry',
+  'if',
+  'cache',
+  'matrix',
+  'shell',
+  'tags',
+  'continueOnError',
+  'weight',
+];
+
+/**
+ * Validate top-level workflow properties and push issues into the accumulator.
+ * @param {Record<string, any>} workflow
+ * @param {Array<{ path: string, message: string, suggestion?: string }>} issues
+ */
+function validateTopLevel(workflow, issues) {
+  if (workflow.version !== undefined && workflow.version !== 1 && workflow.version !== '1') {
+    issues.push({
+      path: 'version',
+      message: `Unsupported workflow version: ${JSON.stringify(workflow.version)} (expected 1)`,
+    });
+  }
+  if (workflow.name !== undefined && (typeof workflow.name !== 'string' || !workflow.name.trim())) {
+    issues.push({ path: 'name', message: 'Workflow name must be a non-empty string' });
+  }
+  if (workflow.env !== undefined && (typeof workflow.env !== 'object' || Array.isArray(workflow.env) || !workflow.env)) {
+    issues.push({ path: 'env', message: 'env must be an object mapping variable names to values' });
+  }
+  if (workflow.vars !== undefined && (typeof workflow.vars !== 'object' || Array.isArray(workflow.vars) || !workflow.vars)) {
+    issues.push({ path: 'vars', message: 'vars must be an object' });
+  }
+  if (workflow.concurrency !== undefined && (!Number.isInteger(workflow.concurrency) || workflow.concurrency < 1)) {
+    issues.push({ path: 'concurrency', message: 'concurrency must be a positive integer' });
+  }
+  if (!workflow.tasks || typeof workflow.tasks !== 'object' || Array.isArray(workflow.tasks)) {
+    issues.push({ path: 'tasks', message: 'Workflow must define a tasks object' });
+  }
+}
