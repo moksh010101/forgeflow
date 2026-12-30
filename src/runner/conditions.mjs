@@ -86,3 +86,109 @@ export function tokenizeCondition(input) {
 
   return tokens;
 }
+
+/**
+ * Parse tokenized condition into an AST supporting precedence:
+ * `||` < `&&` < comparisons < unary `!` < primaries / calls / arrays.
+ * @param {CondToken[]} tokens
+ * @returns {any}
+ */
+export function parseConditionTokens(tokens) {
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  function parseOr() {
+    let left = parseAnd();
+    while (peek()?.type === 'op' && peek().value === '||') {
+      consume();
+      left = { kind: 'binary', op: '||', left, right: parseAnd() };
+    }
+    return left;
+  }
+
+  function parseAnd() {
+    let left = parseComparison();
+    while (peek()?.type === 'op' && peek().value === '&&') {
+      consume();
+      left = { kind: 'binary', op: '&&', left, right: parseComparison() };
+    }
+    return left;
+  }
+
+  function parseComparison() {
+    let left = parseUnary();
+    const cmpOps = ['==', '!=', '<', '<=', '>', '>=', 'in'];
+    while (peek()?.type === 'op' && cmpOps.includes(peek().value)) {
+      const op = consume().value;
+      left = { kind: 'binary', op, left, right: parseUnary() };
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    if (peek()?.type === 'op' && peek().value === '!') {
+      consume();
+      return { kind: 'unary', op: '!', operand: parseUnary() };
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary() {
+    const tok = peek();
+    if (!tok) throw new ConfigError('Unexpected end of condition expression');
+    if (tok.type === '(') {
+      consume();
+      const expr = parseOr();
+      if (consume()?.type !== ')') {
+        throw new ConfigError('Expected closing parenthesis in condition');
+      }
+      return expr;
+    }
+    if (tok.type === '[') {
+      consume();
+      const items = [];
+      if (peek()?.type !== ']') {
+        items.push(parseOr());
+        while (peek()?.type === ',') {
+          consume();
+          items.push(parseOr());
+        }
+      }
+      if (consume()?.type !== ']') {
+        throw new ConfigError('Expected closing bracket in array literal');
+      }
+      return { kind: 'array', items };
+    }
+    if (tok.type === 'ident') {
+      consume();
+      if (peek()?.type === '(') {
+        consume();
+        const args = [];
+        if (peek()?.type !== ')') {
+          args.push(parseOr());
+          while (peek()?.type === ',') {
+            consume();
+            args.push(parseOr());
+          }
+        }
+        if (consume()?.type !== ')') {
+          throw new ConfigError(`Expected closing paren for call "${tok.value}"`);
+        }
+        return { kind: 'call', name: tok.value, args };
+      }
+      return { kind: 'ident', name: tok.value };
+    }
+    if (['string', 'number', 'boolean', 'null'].includes(tok.type)) {
+      consume();
+      return { kind: 'literal', value: tok.value };
+    }
+    throw new ConfigError(`Unexpected token in condition: ${JSON.stringify(tok)}`);
+  }
+
+  const ast = parseOr();
+  if (pos < tokens.length) {
+    throw new ConfigError(`Unexpected trailing token in condition: ${JSON.stringify(tokens[pos])}`);
+  }
+  return ast;
+}
