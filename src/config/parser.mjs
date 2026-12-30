@@ -189,6 +189,32 @@ export function parseTomlLite(source, file) {
     }
     const [rawKey, rawVal] = kv;
     const keyParts = parseKeyPath(rawKey);
+    if (rawVal === '"""' || rawVal.startsWith('"""')) {
+      const rest = rawVal.slice(3);
+      if (rest.endsWith('"""') && rest.length >= 3) {
+        setNested(current, keyParts, rest.slice(0, -3));
+        continue;
+      }
+      const chunks = [];
+      if (rest.length > 0) chunks.push(rest);
+      let closed = false;
+      while (i + 1 < lines.length) {
+        i += 1;
+        const nextLine = lines[i];
+        const endIdx = nextLine.indexOf('"""');
+        if (endIdx !== -1) {
+          if (endIdx > 0) chunks.push(nextLine.slice(0, endIdx));
+          closed = true;
+          break;
+        }
+        chunks.push(nextLine);
+      }
+      if (!closed) {
+        throw new ConfigError(`Unterminated multi-line string for key "${rawKey}"`, { file, line: lineNo });
+      }
+      setNested(current, keyParts, chunks.join('\n'));
+      continue;
+    }
     const parsedVal = parseValue(rawVal, file, lineNo);
     setNested(current, keyParts, parsedVal);
   }
@@ -197,12 +223,72 @@ export function parseTomlLite(source, file) {
 }
 
 /**
- * Parse a TOML-lite value (overridden to support arrays and inline tables).
+ * Split a comma-separated list respecting nested brackets, braces, and quotes.
+ * @param {string} inner
+ * @returns {string[]}
+ */
+function splitTopLevel(inner) {
+  const items = [];
+  let buf = '';
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (quote) {
+      buf += ch;
+      if (ch === '\\' && quote === '"') {
+        i += 1;
+        if (i < inner.length) buf += inner[i];
+        continue;
+      }
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      buf += ch;
+    } else if (ch === '[' || ch === '{') {
+      depth += 1;
+      buf += ch;
+    } else if (ch === ']' || ch === '}') {
+      depth -= 1;
+      buf += ch;
+    } else if (ch === ',' && depth === 0) {
+      if (buf.trim()) items.push(buf.trim());
+      buf = '';
+    } else {
+      buf += ch;
+    }
+  }
+  if (buf.trim()) items.push(buf.trim());
+  return items;
+}
+
+/**
+ * Parse a TOML-lite value supporting scalars, inline arrays, and inline tables.
  * @param {string} raw
  * @param {string | undefined} file
  * @param {number} lineNo
  * @returns {unknown}
  */
 function parseValue(raw, file, lineNo) {
-  return parseScalar(raw, file, lineNo);
+  const val = raw.trim();
+  if (val.startsWith('[') && val.endsWith(']')) {
+    const inner = val.slice(1, -1).trim();
+    if (!inner) return [];
+    return splitTopLevel(inner).map((item) => parseValue(item, file, lineNo));
+  }
+  if (val.startsWith('{') && val.endsWith('}')) {
+    const inner = val.slice(1, -1).trim();
+    /** @type {Record<string, unknown>} */
+    const table = {};
+    if (!inner) return table;
+    for (const pair of splitTopLevel(inner)) {
+      const kv = splitKeyValue(pair);
+      if (!kv) {
+        throw new ConfigError(`Invalid inline table entry: "${pair}"`, { file, line: lineNo });
+      }
+      setNested(table, parseKeyPath(kv[0]), parseValue(kv[1], file, lineNo));
+    }
+    return table;
+  }
+  return parseScalar(val, file, lineNo);
 }
