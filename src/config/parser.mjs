@@ -292,3 +292,24 @@ function parseValue(raw, file, lineNo) {
   }
   return parseScalar(val, file, lineNo);
 }
+
+/**
+ * Parse workflow configuration automatically selecting JSON or TOML-lite.
+ * @param {string} source
+ * @param {string} [file]
+ * @returns {Record<string, any>}
+ */
+export function parseWorkflowConfig(source, file) {
+  const ext = file ? extname(file).toLowerCase() : '';
+  if (ext === '.json') {
+    return parseJsonWorkflow(source, file);
+  }
+  if (ext === '.toml' || ext === '.ini' || ext === '.ff') {
+    return parseTomlLite(source, file);
+  }
+  const trimmed = source.trimStart();
+  if (trimmed.startsWith('{')) {
+    return parseJsonWorkflow(source, file);
+  }
+  return parseTomlLite(source, file);
+}
