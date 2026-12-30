@@ -1,0 +1,54 @@
+import { randomBytes } from 'node:crypto';
+import { mkdir, rename, rm, stat, writeFile, readFile, readdir } from 'node:fs/promises';
+import { dirname, join, relative, sep } from 'node:path';
+import { hashFile } from './hash.mjs';
+
+/**
+ * Write UTF-8 text atomically using a sibling temp file and rename.
+ * @param {string} filePath
+ * @param {string} content
+ * @returns {Promise<void>}
+ */
+export async function atomicWriteText(filePath, content) {
+  const dir = dirname(filePath);
+  await mkdir(dir, { recursive: true });
+  const temp = join(dir, `.${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    await writeFile(temp, content, 'utf8');
+    await rename(temp, filePath);
+  } catch (err) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Write formatted JSON atomically.
+ * @param {string} filePath
+ * @param {unknown} data
+ * @param {number} [indent=2]
+ * @returns {Promise<void>}
+ */
+export async function atomicWriteJson(filePath, data, indent = 2) {
+  const serialized = `${JSON.stringify(data, null, indent)}\n`;
+  await atomicWriteText(filePath, serialized);
+}
+
+/**
+ * Read and parse a JSON file, returning fallback if the file does not exist.
+ * @template T
+ * @param {string} filePath
+ * @param {T} fallback
+ * @returns {Promise<T>}
+ */
+export async function readJsonOr(filePath, fallback) {
+  try {
+    const raw = await readFile(filePath, 'utf8');
+    return JSON.parse(raw);
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+      return fallback;
+    }
+    throw err;
+  }
+}
