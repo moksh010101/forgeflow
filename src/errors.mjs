@@ -183,3 +183,59 @@ export class CacheError extends ForgeFlowError {
     super(message, { ...options, code: options.code ?? 'CACHE_ERROR' });
   }
 }
+
+/**
+ * Format an error (including cause chains, validation issues, and suggestions) for display.
+ * @param {unknown} err
+ * @param {{ includeStack?: boolean }} [options]
+ * @returns {string}
+ */
+export function formatError(err, options = {}) {
+  if (!(err instanceof Error)) {
+    return `Error: ${String(err)}`;
+  }
+
+  const lines = [];
+  if (err instanceof ForgeFlowError) {
+    lines.push(`[${err.code}] ${err.name}: ${err.message}`);
+    if (err instanceof ValidationError && err.issues.length > 0) {
+      for (const issue of err.issues) {
+        const hint = issue.suggestion ? ` (${issue.suggestion})` : '';
+        lines.push(`  - ${issue.path}: ${issue.message}${hint}`);
+      }
+    }
+    if (err.suggestion) {
+      lines.push(`  Hint: ${err.suggestion}`);
+    }
+    if (Object.keys(err.context).length > 0 && !(err instanceof ValidationError)) {
+      const ctxParts = [];
+      for (const [k, v] of Object.entries(err.context)) {
+        if (k === 'cycle' && Array.isArray(v)) continue;
+        ctxParts.push(`${k}=${JSON.stringify(v)}`);
+      }
+      if (ctxParts.length > 0) {
+        lines.push(`  Context: ${ctxParts.join(', ')}`);
+      }
+    }
+  } else {
+    lines.push(`${err.name}: ${err.message}`);
+  }
+
+  let current = err.cause;
+  let depth = 0;
+  while (current !== undefined && depth < 5) {
+    if (current instanceof Error) {
+      lines.push(`  Caused by: ${current.name}: ${current.message}`);
+      current = current.cause;
+    } else {
+      lines.push(`  Caused by: ${String(current)}`);
+      break;
+    }
+    depth += 1;
+  }
+
+  if (options.includeStack && err.stack) {
+    lines.push(err.stack);
+  }
+  return lines.join('\n');
+}
