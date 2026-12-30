@@ -98,3 +98,53 @@ function resolvePath(exprPath, ctx) {
   }
   return getByPath(vars, exprPath.split('.'));
 }
+
+/**
+ * Interpolate a single template string using `${env.VAR}`, `${vars.key}`, `${task.id.output}`,
+ * and default fallback `${env.FOO:-bar}` syntax.
+ * @param {string} template
+ * @param {{ env?: Record<string, string | undefined>, vars?: Record<string, any>, tasks?: Record<string, any>, matrix?: Record<string, any> }} [ctx]
+ * @param {{ strict?: boolean, _stack?: Set<string> }} [options]
+ * @returns {string}
+ */
+export function interpolateString(template, ctx = {}, options = {}) {
+  const tokens = tokenizeTemplate(template);
+  const stack = options._stack ?? new Set();
+  let out = '';
+
+  for (const token of tokens) {
+    if (token.type === 'text') {
+      out += token.value;
+      continue;
+    }
+    const rawExpr = token.value;
+    const defaultIdx = rawExpr.indexOf(':-');
+    const exprPath = (defaultIdx === -1 ? rawExpr : rawExpr.slice(0, defaultIdx)).trim();
+    const fallbackRaw = defaultIdx === -1 ? undefined : rawExpr.slice(defaultIdx + 2);
+
+    if (stack.has(exprPath)) {
+      throw new ConfigError(`Circular interpolation reference detected: "${exprPath}"`);
+    }
+
+    let value = resolvePath(exprPath, ctx);
+    if (value === undefined || value === null || value === '') {
+      if (fallbackRaw !== undefined) {
+        out += interpolateString(fallbackRaw, ctx, { ...options, _stack: new Set([...stack, exprPath]) });
+        continue;
+      }
+      if (options.strict) {
+        throw new ConfigError(`Unresolved template variable: "\${${exprPath}}"`);
+      }
+      continue;
+    }
+
+    if (typeof value === 'string' && value.includes('${')) {
+      const nextStack = new Set(stack);
+      nextStack.add(exprPath);
+      value = interpolateString(value, ctx, { ...options, _stack: nextStack });
+    }
+    out += String(value);
+  }
+
+  return out;
+}
