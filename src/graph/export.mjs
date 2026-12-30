@@ -129,3 +129,25 @@ export function exportJson(graph, options = {}) {
   };
   return JSON.stringify(payload, null, options.indent ?? 2);
 }
+
+/**
+ * Dispatch graph serialization by format name.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {'tree' | 'dot' | 'mermaid' | 'json'} [format='tree']
+ * @param {Record<string, any>} [options]
+ * @returns {string}
+ */
+export function formatGraph(graph, format = 'tree', options = {}) {
+  switch (format) {
+    case 'tree':
+      return exportAsciiTree(graph, options);
+    case 'dot':
+      return exportDot(graph, options);
+    case 'mermaid':
+      return exportMermaid(graph, options);
+    case 'json':
+      return exportJson(graph, options);
+    default:
+      throw new Error(`Unsupported graph export format: "${format}". Expected tree, dot, mermaid, or json.`);
+  }
+}
