@@ -54,6 +54,41 @@ export class DirectedGraph {
   }
 
   /**
+   * Merge metadata fields into an existing node.
+   * @param {string} id
+   * @param {Partial<T>} patch
+   * @returns {this}
+   */
+  updateNode(id, patch) {
+    if (!this._nodes.has(id)) {
+      throw new GraphError(`Unknown node: "${id}"`);
+    }
+    const existing = this._nodes.get(id);
+    if (existing && typeof existing === 'object') {
+      this._nodes.set(id, /** @type {T} */ ({ ...existing, ...patch }));
+    } else {
+      this._nodes.set(id, /** @type {T} */ (patch));
+    }
+    return this;
+  }
+
+  /**
+   * Compare graph topology (node ids and directed edges) for equality.
+   * @param {DirectedGraph<any>} other
+   * @returns {boolean}
+   */
+  equalsTopology(other) {
+    if (this.size !== other.size || this.edgeCount !== other.edgeCount) return false;
+    for (const id of this.nodes()) {
+      if (!other.hasNode(id)) return false;
+    }
+    for (const [from, to] of this.edges()) {
+      if (!other.hasEdge(from, to)) return false;
+    }
+    return true;
+  }
+
+  /**
    * Remove a node and all incident edges.
    * @param {string} id
    * @returns {boolean}
