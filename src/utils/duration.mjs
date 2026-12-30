@@ -56,3 +56,43 @@ export function parseDuration(input) {
   }
   return Math.round(total);
 }
+
+/**
+ * Format milliseconds into a readable duration string.
+ * @param {number} ms
+ * @param {{ verbose?: boolean, maxUnits?: number }} [options]
+ * @returns {string}
+ */
+export function formatDuration(ms, options = {}) {
+  const safeMs = Math.max(0, Math.round(ms));
+  const verbose = Boolean(options.verbose);
+  const maxUnits = options.maxUnits ?? 2;
+
+  if (safeMs < 1000) {
+    return verbose ? `${safeMs} millisecond${safeMs === 1 ? '' : 's'}` : `${safeMs}ms`;
+  }
+
+  const units = [
+    { label: 'd', full: 'day', value: 86_400_000 },
+    { label: 'h', full: 'hour', value: 3_600_000 },
+    { label: 'm', full: 'minute', value: 60_000 },
+    { label: 's', full: 'second', value: 1000 },
+    { label: 'ms', full: 'millisecond', value: 1 },
+  ];
+
+  let remaining = safeMs;
+  const parts = [];
+  for (const unit of units) {
+    if (remaining >= unit.value) {
+      const count = Math.floor(remaining / unit.value);
+      remaining %= unit.value;
+      parts.push(
+        verbose
+          ? `${count} ${unit.full}${count === 1 ? '' : 's'}`
+          : `${count}${unit.label}`,
+      );
+      if (parts.length >= maxUnits) break;
+    }
+  }
+  return parts.join(verbose ? ', ' : '');
+}
