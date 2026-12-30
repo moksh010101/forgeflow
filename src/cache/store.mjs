@@ -146,5 +146,49 @@ export class CacheStore {
     await atomicWriteJson(this.indexFile, this._index);
   }
 
-  async evictIfNeeded() {}
+  /**
+   * Evict least-recently-used entries until total size is within `maxSizeBytes`.
+   * @returns {Promise<string[]>}
+   */
+  async evictIfNeeded() {
+    await this.init();
+    const entries = await this.listEntries();
+    let total = entries.reduce((sum, e) => sum + e.size, 0);
+    /** @type {string[]} */
+    const evicted = [];
+    if (total <= this.maxSizeBytes) return evicted;
+
+    const oldestFirst = [...entries].sort((a, b) => a.lastAccess - b.lastAccess);
+    for (const entry of oldestFirst) {
+      if (total <= this.maxSizeBytes) break;
+      await safeRemove(this.entryPath(entry.key));
+      delete this._index.entries[entry.key];
+      total -= entry.size;
+      evicted.push(entry.key);
+    }
+    if (evicted.length > 0) await this._saveIndex();
+    return evicted;
+  }
+
+  /**
+   * Remove entries older than `maxAgeMs` (defaults to store configuration).
+   * @param {number} [maxAgeMs]
+   * @returns {Promise<{ removed: number, freedBytes: number }>}
+   */
+  async prune(maxAgeMs = this.maxAgeMs) {
+    await this.init();
+    const cutoff = Date.now() - maxAgeMs;
+    let removed = 0;
+    let freedBytes = 0;
+    for (const [key, entry] of Object.entries(this._index.entries)) {
+      if (entry.lastAccess < cutoff) {
+        await safeRemove(this.entryPath(key));
+        delete this._index.entries[key];
+        removed += 1;
+        freedBytes += entry.size;
+      }
+    }
+    if (removed > 0) await this._saveIndex();
+    return { removed, freedBytes };
+  }
 }
