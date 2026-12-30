@@ -83,3 +83,49 @@ export function findCycle(graph) {
   }
   return null;
 }
+
+/**
+ * Partition DAG nodes into parallel execution layers.
+ * Every node in layer i only depends on nodes in layers < i.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @returns {string[][]}
+ */
+export function executionLayers(graph) {
+  const nodes = graph.nodes().sort();
+  /** @type {Map<string, number>} */
+  const inDegree = new Map();
+  /** @type {string[]} */
+  let current = [];
+
+  for (const id of nodes) {
+    const deg = graph.inDegree(id);
+    inDegree.set(id, deg);
+    if (deg === 0) current.push(id);
+  }
+
+  /** @type {string[][]} */
+  const layers = [];
+  let visited = 0;
+
+  while (current.length > 0) {
+    current.sort();
+    layers.push(current);
+    visited += current.length;
+    /** @type {string[]} */
+    const nextLayer = [];
+    for (const node of current) {
+      for (const next of graph.successors(node)) {
+        const rem = (inDegree.get(next) ?? 0) - 1;
+        inDegree.set(next, rem);
+        if (rem === 0) nextLayer.push(next);
+      }
+    }
+    current = nextLayer;
+  }
+
+  if (visited !== nodes.length) {
+    const cycle = findCycle(graph);
+    throw new CycleError(cycle ?? []);
+  }
+  return layers;
+}
