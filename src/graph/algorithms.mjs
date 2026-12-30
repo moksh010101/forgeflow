@@ -255,7 +255,7 @@ export function criticalPath(graph, weightFn = () => 1) {
   let maxDist = dist.get(endNode) ?? 0;
   for (const id of order) {
     const d = dist.get(id) ?? 0;
-    if (d > maxDist) {
+    if (d > maxDist || (d === maxDist && id.localeCompare(endNode) < 0)) {
       maxDist = d;
       endNode = id;
     }
