@@ -65,3 +65,20 @@ export function computeBaseDelay(retryIndex, cfg) {
   }
   return Math.min(cfg.maxDelayMs, Math.max(0, Math.round(raw)));
 }
+
+/**
+ * Apply capped jitter to a computed backoff delay using an injectable RNG.
+ * @param {number} retryIndex
+ * @param {{ strategy: 'fixed' | 'linear' | 'exponential', delayMs: number, maxDelayMs: number, jitterFactor: number }} cfg
+ * @param {() => number} [randomFn=Math.random]
+ * @returns {number}
+ */
+export function computeRetryDelay(retryIndex, cfg, randomFn = Math.random) {
+  const base = computeBaseDelay(retryIndex, cfg);
+  if (!cfg.jitterFactor || cfg.jitterFactor <= 0) {
+    return base;
+  }
+  const spread = base * cfg.jitterFactor;
+  const delta = (randomFn() * 2 - 1) * spread;
+  return Math.min(cfg.maxDelayMs, Math.max(0, Math.round(base + delta)));
+}
