@@ -40,7 +40,7 @@ describe('integration pipeline', () => {
 
       const s2 = await new Scheduler({ cwd: dir, cacheStore: cache, useCache: true }).run(graph);
       assert.equal(s2.ok, true);
-      assert.equal(s2.counts.cached, 1);
+      assert.equal(s2.counts.cached, 2);
 
       const lines = [];
       new TreeReporter({ write: (l) => lines.push(l) }).report(s2);
