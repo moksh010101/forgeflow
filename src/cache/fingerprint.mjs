@@ -1,6 +1,33 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { globFiles, pathExists } from '../utils/fs.mjs';
 import { hashComposite, hashEnvSubset, hashFile, hashJson } from '../utils/hash.mjs';
+
+/** @type {Map<string, { size: number, mtimeMs: number, hash: string }>} */
+const _fileDigestCache = new Map();
+
+/**
+ * Hash a file using an in-memory mtime+size memo cache to avoid re-reading unchanged files.
+ * @param {string} fullPath
+ * @returns {Promise<string>}
+ */
+async function hashFileCached(fullPath) {
+  const st = await stat(fullPath);
+  const cached = _fileDigestCache.get(fullPath);
+  if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) {
+    return cached.hash;
+  }
+  const hash = await hashFile(fullPath);
+  _fileDigestCache.set(fullPath, { size: st.size, mtimeMs: st.mtimeMs, hash });
+  return hash;
+}
+
+/**
+ * Clear the in-memory file digest cache.
+ */
+export function clearDigestCache() {
+  _fileDigestCache.clear();
+}
 
 /**
  * Collect deterministic SHA-256 digests for all files matching a task's input globs.
@@ -14,7 +41,7 @@ export async function collectInputDigests(cwd, patterns) {
   /** @type {Array<{ path: string, hash: string }>} */
   const digests = [];
   for (const rel of files) {
-    const digest = await hashFile(join(cwd, rel));
+    const digest = await hashFileCached(join(cwd, rel));
     digests.push({ path: rel, hash: digest });
   }
   digests.sort((a, b) => a.path.localeCompare(b.path));
