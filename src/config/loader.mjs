@@ -159,3 +159,18 @@ export function normalizeWorkflow(raw, options = {}) {
   const graph = DirectedGraph.fromTasks(workflow.tasks);
   return { workflow, graph };
 }
+
+/**
+ * Load, merge (`extends` + `includes`), normalize, and validate a workflow file.
+ * @param {string} filePath
+ * @param {{ env?: Record<string, string | undefined>, validate?: boolean, strictInterpolate?: boolean }} [options]
+ * @returns {Promise<{ file: string, cwd: string, workflow: Record<string, any>, graph: DirectedGraph<Record<string, any>> }>}
+ */
+export async function loadWorkflowFile(filePath, options = {}) {
+  const abs = resolve(filePath);
+  const cwd = dirname(abs);
+  const base = await loadWithExtends(abs, new Set());
+  const withIncludes = await resolveIncludes(base, cwd, new Set([abs]));
+  const { workflow, graph } = normalizeWorkflow(withIncludes, options);
+  return { file: abs, cwd, workflow, graph };
+}
