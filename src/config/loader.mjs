@@ -114,3 +114,48 @@ async function resolveIncludes(workflow, baseDir, seen) {
   delete merged.includes;
   return merged;
 }
+
+/**
+ * Normalize a workflow object: apply defaults, expand matrices, interpolate strings,
+ * validate schema, and build its DirectedGraph.
+ * @param {Record<string, any>} raw
+ * @param {{ env?: Record<string, string | undefined>, validate?: boolean, strictInterpolate?: boolean }} [options]
+ * @returns {{ workflow: Record<string, any>, graph: DirectedGraph<Record<string, any>> }}
+ */
+export function normalizeWorkflow(raw, options = {}) {
+  const withDefaults = applyDefaults(raw);
+  const env = { ...(withDefaults.env ?? {}), ...(options.env ?? process.env) };
+  const vars = withDefaults.vars ?? {};
+  const expandedTasks = expandTaskMatrices(withDefaults.tasks ?? {});
+  const interpolatedTasks = /** @type {Record<string, Record<string, any>>} */ ({});
+
+  for (const [id, task] of Object.entries(expandedTasks)) {
+    const ctx = { env, vars, matrix: task._matrix ?? {} };
+    interpolatedTasks[id] = {
+      ...task,
+      ...(typeof task.cmd === 'string' || Array.isArray(task.cmd)
+        ? { cmd: interpolateDeep(task.cmd, ctx, { strict: options.strictInterpolate }) }
+        : {}),
+      ...(task.cwd ? { cwd: interpolateDeep(task.cwd, ctx, { strict: options.strictInterpolate }) } : {}),
+      env: interpolateDeep(task.env ?? {}, ctx, { strict: options.strictInterpolate }),
+    };
+  }
+
+  const workflow = {
+    version: withDefaults.version ?? 1,
+    name: withDefaults.name ?? 'default',
+    description: withDefaults.description,
+    env: withDefaults.env ?? {},
+    vars,
+    cache: withDefaults.cache ?? true,
+    concurrency: withDefaults.concurrency,
+    plugins: withDefaults.plugins ?? [],
+    tasks: interpolatedTasks,
+  };
+
+  if (options.validate !== false) {
+    assertValidWorkflow(workflow);
+  }
+  const graph = DirectedGraph.fromTasks(workflow.tasks);
+  return { workflow, graph };
+}
