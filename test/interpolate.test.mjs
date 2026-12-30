@@ -16,7 +16,7 @@ describe('template interpolation', () => {
       matrix: { os: 'linux' },
     };
     const out = interpolateString(
-      '\${LITERAL} ${env.MODE}/${vars.dir}/${vars.nested.tag}/${task.build.output}/${matrix.os}',
+      '\\${LITERAL} ${env.MODE}/${vars.dir}/${vars.nested.tag}/${task.build.output}/${matrix.os}',
       ctx,
     );
     assert.equal(out, '${LITERAL} release/dist/v1/app.js/linux');
