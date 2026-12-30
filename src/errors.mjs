@@ -107,3 +107,79 @@ export class CycleError extends GraphError {
     this.cycle = [...cycle];
   }
 }
+
+/**
+ * Error raised when workflow or task schema validation fails.
+ */
+export class ValidationError extends ForgeFlowError {
+  /**
+   * @param {string} message
+   * @param {ErrorOptions & { issues?: Array<{ path: string, message: string, suggestion?: string }> }} [options]
+   */
+  constructor(message, options = {}) {
+    const issues = options.issues ? [...options.issues] : [];
+    super(message, {
+      ...options,
+      code: options.code ?? 'VALIDATION_ERROR',
+      context: { ...options.context, issues },
+    });
+    /** @type {Array<{ path: string, message: string, suggestion?: string }>} */
+    this.issues = issues;
+  }
+}
+
+/**
+ * Error raised when a task fails during execution.
+ */
+export class ExecutionError extends ForgeFlowError {
+  /**
+   * @param {string} message
+   * @param {ErrorOptions & { taskId?: string, exitCode?: number | null, signal?: string | null, stderr?: string }} [options]
+   */
+  constructor(message, options = {}) {
+    const context = { ...options.context };
+    if (options.taskId !== undefined) context.taskId = options.taskId;
+    if (options.exitCode !== undefined) context.exitCode = options.exitCode;
+    if (options.signal !== undefined) context.signal = options.signal;
+    super(message, { ...options, code: options.code ?? 'EXECUTION_ERROR', context });
+    this.taskId = options.taskId;
+    this.exitCode = options.exitCode ?? null;
+    this.signal = options.signal ?? null;
+    this.stderr = options.stderr ?? '';
+  }
+}
+
+/**
+ * Error raised when a task exceeds its configured timeout.
+ */
+export class TimeoutError extends ExecutionError {
+  /**
+   * @param {string} message
+   * @param {ErrorOptions & { taskId?: string, timeoutMs?: number }} [options]
+   */
+  constructor(message, options = {}) {
+    super(message, {
+      ...options,
+      code: options.code ?? 'TIMEOUT_ERROR',
+      context: {
+        ...options.context,
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      },
+      suggestion: options.suggestion ?? 'Increase the task timeout or optimize the command.',
+    });
+    this.timeoutMs = options.timeoutMs;
+  }
+}
+
+/**
+ * Error raised when content-addressed cache operations fail.
+ */
+export class CacheError extends ForgeFlowError {
+  /**
+   * @param {string} message
+   * @param {ErrorOptions} [options]
+   */
+  constructor(message, options = {}) {
+    super(message, { ...options, code: options.code ?? 'CACHE_ERROR' });
+  }
+}
