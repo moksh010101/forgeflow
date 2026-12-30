@@ -111,3 +111,21 @@ export function exportMermaid(graph, options = {}) {
 
   return lines.join('\n');
 }
+
+/**
+ * Export a DAG as JSON including adjacency info and execution layers.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {{ indent?: number }} [options]
+ * @returns {string}
+ */
+export function exportJson(graph, options = {}) {
+  const base = graph.toJSON();
+  const payload = {
+    nodes: base.nodes.map((n) => ({ id: n.id, deps: n.deps })),
+    edges: base.edges,
+    layers: executionLayers(graph),
+    roots: graph.roots(),
+    leaves: graph.leaves(),
+  };
+  return JSON.stringify(payload, null, options.indent ?? 2);
+}
