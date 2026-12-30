@@ -191,4 +191,61 @@ export class CacheStore {
     if (removed > 0) await this._saveIndex();
     return { removed, freedBytes };
   }
+
+  /**
+   * Return cache statistics including entry count, byte usage, and hit ratio.
+   * @returns {Promise<{ entries: number, totalBytes: number, hits: number, misses: number, hitRate: number, rootDir: string }>}
+   */
+  async stats() {
+    await this.init();
+    const list = Object.values(this._index.entries);
+    const totalBytes = list.reduce((sum, e) => sum + e.size, 0);
+    const totalLookups = this._index.hits + this._index.misses;
+    return {
+      entries: list.length,
+      totalBytes,
+      hits: this._index.hits,
+      misses: this._index.misses,
+      hitRate: totalLookups > 0 ? this._index.hits / totalLookups : 0,
+      rootDir: this.rootDir,
+    };
+  }
+
+  /**
+   * Verify SHA-256 integrity of all indexed entries and remove any missing/corrupt items.
+   * @returns {Promise<{ checked: number, corrupt: string[] }>}
+   */
+  async verify() {
+    await this.init();
+    /** @type {string[]} */
+    const corrupt = [];
+    const keys = Object.keys(this._index.entries);
+    for (const key of keys) {
+      const entry = this._index.entries[key];
+      const file = this.entryPath(key);
+      if (!(await pathExists(file))) {
+        corrupt.push(key);
+        delete this._index.entries[key];
+        continue;
+      }
+      const raw = await readFile(file, 'utf8');
+      if (hashString(raw) !== entry.digest) {
+        corrupt.push(key);
+        await safeRemove(file);
+        delete this._index.entries[key];
+      }
+    }
+    if (corrupt.length > 0) await this._saveIndex();
+    return { checked: keys.length, corrupt };
+  }
+
+  /**
+   * Wipe all cached entries and reset counters.
+   */
+  async clear() {
+    await safeRemove(this.rootDir);
+    this._index = { version: 1, hits: 0, misses: 0, entries: {} };
+    await ensureDir(this.objectsDir);
+    await this._saveIndex();
+  }
 }
