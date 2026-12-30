@@ -133,3 +133,64 @@ export function globToRegExp(pattern) {
 export function matchGlob(candidate, pattern) {
   return globToRegExp(pattern).test(candidate.replace(/^\.\//, ''));
 }
+
+const DEFAULT_IGNORES = ['node_modules', '.git', '.forgeflow-cache'];
+
+/**
+ * Walk a directory recursively yielding POSIX-style relative file paths.
+ * @param {string} rootDir
+ * @param {{ ignore?: string[] }} [options]
+ * @returns {Promise<string[]>}
+ */
+export async function walkFiles(rootDir, options = {}) {
+  const ignoreNames = new Set([...DEFAULT_IGNORES, ...(options.ignore ?? [])]);
+  /** @type {string[]} */
+  const results = [];
+
+  /** @param {string} current */
+  async function visit(current) {
+    let entries;
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch (err) {
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+        return;
+      }
+      throw err;
+    }
+    for (const entry of entries) {
+      if (ignoreNames.has(entry.name)) continue;
+      const fullPath = join(current, entry.name);
+      if (entry.isDirectory()) {
+        await visit(fullPath);
+      } else if (entry.isFile()) {
+        const rel = relative(rootDir, fullPath).split(sep).join('/');
+        results.push(rel);
+      }
+    }
+  }
+
+  await visit(rootDir);
+  results.sort();
+  return results;
+}
+
+/**
+ * Expand one or more glob patterns (with optional `!` negation) against rootDir.
+ * @param {string} rootDir
+ * @param {string[]} patterns
+ * @param {{ ignore?: string[] }} [options]
+ * @returns {Promise<string[]>}
+ */
+export async function globFiles(rootDir, patterns, options = {}) {
+  if (!patterns || patterns.length === 0) return [];
+  const all = await walkFiles(rootDir, options);
+  const positives = patterns.filter((p) => !p.startsWith('!'));
+  const negatives = patterns.filter((p) => p.startsWith('!')).map((p) => p.slice(1));
+  if (positives.length === 0) return [];
+  return all.filter(
+    (rel) =>
+      positives.some((p) => matchGlob(rel, p)) &&
+      !negatives.some((p) => matchGlob(rel, p)),
+  );
+}
