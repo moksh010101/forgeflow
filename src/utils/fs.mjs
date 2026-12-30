@@ -87,7 +87,7 @@ export async function fingerprintFile(filePath, options = {}) {
  * @returns {RegExp}
  */
 export function globToRegExp(pattern) {
-  const normalized = pattern.replace(/^\.\//, '');
+  const normalized = pattern.replace(/\\/g, '/').replace(/^\.\//, '');
   let re = '^';
   for (let i = 0; i < normalized.length; i += 1) {
     const ch = normalized[i];
@@ -131,7 +131,7 @@ export function globToRegExp(pattern) {
  * @returns {boolean}
  */
 export function matchGlob(candidate, pattern) {
-  return globToRegExp(pattern).test(candidate.replace(/^\.\//, ''));
+  return globToRegExp(pattern).test(candidate.replace(/\\/g, '/').replace(/^\.\//, ''));
 }
 
 const DEFAULT_IGNORES = ['node_modules', '.git', '.forgeflow-cache'];
