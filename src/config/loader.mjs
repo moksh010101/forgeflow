@@ -57,3 +57,39 @@ export function applyDefaults(workflow) {
   }
   return { ...workflow, tasks };
 }
+
+/**
+ * Load a raw workflow file and resolve `extends` inheritance chains with cycle detection.
+ * @param {string} filePath
+ * @param {Set<string>} [seen]
+ * @returns {Promise<Record<string, any>>}
+ */
+async function loadWithExtends(filePath, seen = new Set()) {
+  const abs = resolve(filePath);
+  if (seen.has(abs)) {
+    throw new ConfigError(`Circular extends chain detected involving "${abs}"`, { file: abs });
+  }
+  seen.add(abs);
+  let raw;
+  try {
+    raw = await readFile(abs, 'utf8');
+  } catch (err) {
+    throw new ConfigError(`Failed to read workflow file: "${abs}"`, { file: abs, cause: err });
+  }
+  const parsed = parseWorkflowConfig(raw, abs);
+  const baseDir = dirname(abs);
+
+  /** @type {Record<string, any>} */
+  let merged = {};
+  if (parsed.extends) {
+    const bases = Array.isArray(parsed.extends) ? parsed.extends : [parsed.extends];
+    for (const rel of bases) {
+      const parentPath = resolve(baseDir, rel);
+      const parent = await loadWithExtends(parentPath, new Set(seen));
+      merged = mergeWorkflows(merged, parent);
+    }
+  }
+  merged = mergeWorkflows(merged, parsed);
+  delete merged.extends;
+  return merged;
+}
