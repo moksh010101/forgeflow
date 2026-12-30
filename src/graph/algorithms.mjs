@@ -129,3 +129,45 @@ export function executionLayers(graph) {
   }
   return layers;
 }
+
+/**
+ * Return all transitive upstream dependencies of a node (excluding the node itself).
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function transitiveDeps(graph, id) {
+  /** @type {Set<string>} */
+  const visited = new Set();
+  const stack = [...graph.predecessors(id)];
+  while (stack.length > 0) {
+    const current = /** @type {string} */ (stack.pop());
+    if (visited.has(current) || current === id) continue;
+    visited.add(current);
+    for (const prev of graph.predecessors(current)) {
+      if (!visited.has(prev)) stack.push(prev);
+    }
+  }
+  return [...visited].sort();
+}
+
+/**
+ * Return all transitive downstream dependents of a node (excluding the node itself).
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function transitiveDependents(graph, id) {
+  /** @type {Set<string>} */
+  const visited = new Set();
+  const stack = [...graph.successors(id)];
+  while (stack.length > 0) {
+    const current = /** @type {string} */ (stack.pop());
+    if (visited.has(current) || current === id) continue;
+    visited.add(current);
+    for (const next of graph.successors(current)) {
+      if (!visited.has(next)) stack.push(next);
+    }
+  }
+  return [...visited].sort();
+}
