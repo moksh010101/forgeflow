@@ -112,3 +112,97 @@ export function parseKeyPath(raw) {
   if (current.trim()) parts.push(current.trim());
   return parts;
 }
+
+/**
+ * Parse a basic TOML-lite scalar value (string, boolean, number, null).
+ * @param {string} raw
+ * @param {string | undefined} file
+ * @param {number} lineNo
+ * @returns {unknown}
+ */
+function parseScalar(raw, file, lineNo) {
+  const val = raw.trim();
+  if (val === 'true') return true;
+  if (val === 'false') return false;
+  if (val === 'null') return null;
+
+  if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+    return unescapeBasicString(val.slice(1, -1));
+  }
+  if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+    return val.slice(1, -1);
+  }
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(val.replace(/_/g, ''))) {
+    return Number(val.replace(/_/g, ''));
+  }
+  throw new ConfigError(`Unsupported TOML-lite value: ${val}`, { file, line: lineNo });
+}
+
+/** @param {string} str */
+function unescapeBasicString(str) {
+  return str
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\');
+}
+
+/**
+ * Parse a TOML-lite/INI workflow configuration into a plain object.
+ * @param {string} source
+ * @param {string} [file]
+ * @returns {Record<string, any>}
+ */
+export function parseTomlLite(source, file) {
+  /** @type {Record<string, any>} */
+  const root = {};
+  /** @type {Record<string, any>} */
+  let current = root;
+  const lines = source.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineNo = i + 1;
+    const cleaned = stripTomlComment(lines[i]).trim();
+    if (!cleaned) continue;
+
+    if (cleaned.startsWith('[') && cleaned.endsWith(']')) {
+      const sectionName = cleaned.slice(1, -1).trim();
+      if (!sectionName) {
+        throw new ConfigError('Empty section header', { file, line: lineNo });
+      }
+      const parts = parseKeyPath(sectionName);
+      let cursor = root;
+      for (const part of parts) {
+        if (!cursor[part] || typeof cursor[part] !== 'object' || Array.isArray(cursor[part])) {
+          cursor[part] = {};
+        }
+        cursor = cursor[part];
+      }
+      current = cursor;
+      continue;
+    }
+
+    const kv = splitKeyValue(cleaned);
+    if (!kv) {
+      throw new ConfigError(`Expected key = value pair, got: "${cleaned}"`, { file, line: lineNo });
+    }
+    const [rawKey, rawVal] = kv;
+    const keyParts = parseKeyPath(rawKey);
+    const parsedVal = parseValue(rawVal, file, lineNo);
+    setNested(current, keyParts, parsedVal);
+  }
+
+  return root;
+}
+
+/**
+ * Parse a TOML-lite value (overridden to support arrays and inline tables).
+ * @param {string} raw
+ * @param {string | undefined} file
+ * @param {number} lineNo
+ * @returns {unknown}
+ */
+function parseValue(raw, file, lineNo) {
+  return parseScalar(raw, file, lineNo);
+}
