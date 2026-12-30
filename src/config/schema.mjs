@@ -110,3 +110,54 @@ function validateTopLevel(workflow, issues) {
     issues.push({ path: 'tasks', message: 'Workflow must define a tasks object' });
   }
 }
+
+/**
+ * Validate a single task definition.
+ * @param {string} taskId
+ * @param {any} task
+ * @param {Array<{ path: string, message: string, suggestion?: string }>} issues
+ */
+function validateTask(taskId, task, issues) {
+  const base = `tasks.${taskId}`;
+  if (!task || typeof task !== 'object' || Array.isArray(task)) {
+    issues.push({ path: base, message: 'Task definition must be an object' });
+    return;
+  }
+  if (task.cmd === undefined && task.run === undefined) {
+    issues.push({ path: base, message: 'Task must specify either "cmd" or "run"' });
+  }
+  if (task.cmd !== undefined && typeof task.cmd !== 'string' && !Array.isArray(task.cmd)) {
+    issues.push({ path: `${base}.cmd`, message: 'cmd must be a string or array of strings' });
+  }
+  if (task.run !== undefined && typeof task.run !== 'function') {
+    issues.push({ path: `${base}.run`, message: 'run must be a JavaScript function' });
+  }
+  if (task.deps !== undefined && (!Array.isArray(task.deps) || !task.deps.every((d) => typeof d === 'string'))) {
+    issues.push({ path: `${base}.deps`, message: 'deps must be an array of task id strings' });
+  }
+  if (task.inputs !== undefined && (!Array.isArray(task.inputs) || !task.inputs.every((s) => typeof s === 'string'))) {
+    issues.push({ path: `${base}.inputs`, message: 'inputs must be an array of glob strings' });
+  }
+  if (task.outputs !== undefined && (!Array.isArray(task.outputs) || !task.outputs.every((s) => typeof s === 'string'))) {
+    issues.push({ path: `${base}.outputs`, message: 'outputs must be an array of path strings' });
+  }
+  if (task.timeout !== undefined && tryParseDuration(task.timeout) === null) {
+    issues.push({ path: `${base}.timeout`, message: `Invalid timeout duration: ${JSON.stringify(task.timeout)}` });
+  }
+  if (task.retry !== undefined) {
+    if (typeof task.retry === 'number') {
+      if (!Number.isInteger(task.retry) || task.retry < 0) {
+        issues.push({ path: `${base}.retry`, message: 'retry count must be a non-negative integer' });
+      }
+    } else if (typeof task.retry === 'object' && task.retry !== null && !Array.isArray(task.retry)) {
+      if (task.retry.attempts !== undefined && (!Number.isInteger(task.retry.attempts) || task.retry.attempts < 0)) {
+        issues.push({ path: `${base}.retry.attempts`, message: 'retry.attempts must be a non-negative integer' });
+      }
+      if (task.retry.delay !== undefined && tryParseDuration(task.retry.delay) === null) {
+        issues.push({ path: `${base}.retry.delay`, message: `Invalid retry.delay: ${JSON.stringify(task.retry.delay)}` });
+      }
+    } else {
+      issues.push({ path: `${base}.retry`, message: 'retry must be a number or config object' });
+    }
+  }
+}
