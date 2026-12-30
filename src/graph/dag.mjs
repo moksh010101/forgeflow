@@ -131,6 +131,54 @@ export class DirectedGraph {
   }
 
   /**
+   * Return direct predecessors (dependencies) of a node.
+   * @param {string} id
+   * @returns {string[]}
+   */
+  predecessors(id) {
+    if (!this._nodes.has(id)) {
+      throw new GraphError(`Unknown node: "${id}"`);
+    }
+    return [...(this._incoming.get(id) ?? [])];
+  }
+
+  /**
+   * Return direct successors (dependents) of a node.
+   * @param {string} id
+   * @returns {string[]}
+   */
+  successors(id) {
+    if (!this._nodes.has(id)) {
+      throw new GraphError(`Unknown node: "${id}"`);
+    }
+    return [...(this._outgoing.get(id) ?? [])];
+  }
+
+  /**
+   * Return the number of incoming edges for a node.
+   * @param {string} id
+   * @returns {number}
+   */
+  inDegree(id) {
+    if (!this._nodes.has(id)) {
+      throw new GraphError(`Unknown node: "${id}"`);
+    }
+    return this._incoming.get(id)?.size ?? 0;
+  }
+
+  /**
+   * Return the number of outgoing edges for a node.
+   * @param {string} id
+   * @returns {number}
+   */
+  outDegree(id) {
+    if (!this._nodes.has(id)) {
+      throw new GraphError(`Unknown node: "${id}"`);
+    }
+    return this._outgoing.get(id)?.size ?? 0;
+  }
+
+  /**
    * List all node ids in insertion order.
    * @returns {string[]}
    */
