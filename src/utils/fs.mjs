@@ -194,3 +194,36 @@ export async function globFiles(rootDir, patterns, options = {}) {
       !negatives.some((p) => matchGlob(rel, p)),
   );
 }
+
+/**
+ * Ensure a directory exists recursively.
+ * @param {string} dirPath
+ * @returns {Promise<string>}
+ */
+export async function ensureDir(dirPath) {
+  await mkdir(dirPath, { recursive: true });
+  return dirPath;
+}
+
+/**
+ * Remove a file or directory if it exists without throwing on ENOENT.
+ * @param {string} targetPath
+ * @returns {Promise<void>}
+ */
+export async function safeRemove(targetPath) {
+  await rm(targetPath, { recursive: true, force: true });
+}
+
+/**
+ * Check whether a filesystem path exists.
+ * @param {string} targetPath
+ * @returns {Promise<boolean>}
+ */
+export async function pathExists(targetPath) {
+  try {
+    await stat(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
