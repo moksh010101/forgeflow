@@ -275,3 +275,40 @@ function evalAst(node, ctx, helpers) {
       throw new ConfigError(`Unknown AST node kind: ${node.kind}`);
   }
 }
+
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/**
+ * Create the default built-in helper functions available inside `if` guards.
+ * @param {string} [cwd]
+ * @returns {Record<string, (...args: any[]) => any>}
+ */
+export function defaultConditionHelpers(cwd = process.cwd()) {
+  return {
+    exists: (p) => (p ? existsSync(resolve(cwd, String(p))) : false),
+    startsWith: (s, prefix) => String(s ?? '').startsWith(String(prefix ?? '')),
+    endsWith: (s, suffix) => String(s ?? '').endsWith(String(suffix ?? '')),
+    contains: (haystack, needle) => {
+      if (Array.isArray(haystack)) return haystack.includes(needle);
+      return String(haystack ?? '').includes(String(needle ?? ''));
+    },
+    empty: (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0),
+  };
+}
+
+/**
+ * Evaluate a boolean `if` guard expression string (or literal boolean).
+ * @param {string | boolean | undefined} expr
+ * @param {Record<string, any>} [ctx]
+ * @param {{ cwd?: string, helpers?: Record<string, (...args: any[]) => any> }} [options]
+ * @returns {boolean}
+ */
+export function evaluateCondition(expr, ctx = {}, options = {}) {
+  if (expr === undefined || expr === null || expr === '') return true;
+  if (typeof expr === 'boolean') return expr;
+  const tokens = tokenizeCondition(String(expr));
+  const ast = parseConditionTokens(tokens);
+  const helpers = { ...defaultConditionHelpers(options.cwd), ...(options.helpers ?? {}) };
+  return Boolean(evalAst(ast, ctx, helpers));
+}
