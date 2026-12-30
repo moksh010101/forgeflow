@@ -73,6 +73,64 @@ export class DirectedGraph {
   }
 
   /**
+   * Add a directed edge `from -> to` (dependency `from` must finish before `to`).
+   * @param {string} from
+   * @param {string} to
+   * @returns {this}
+   */
+  addEdge(from, to) {
+    if (!this._nodes.has(from)) {
+      throw new GraphError(`Unknown source node: "${from}"`);
+    }
+    if (!this._nodes.has(to)) {
+      throw new GraphError(`Unknown target node: "${to}"`);
+    }
+    if (from === to) {
+      throw new GraphError(`Self-loop is not allowed on node "${from}"`);
+    }
+    this._outgoing.get(from)?.add(to);
+    this._incoming.get(to)?.add(from);
+    return this;
+  }
+
+  /**
+   * Remove a directed edge if present.
+   * @param {string} from
+   * @param {string} to
+   * @returns {boolean}
+   */
+  removeEdge(from, to) {
+    const removedOut = this._outgoing.get(from)?.delete(to) ?? false;
+    const removedIn = this._incoming.get(to)?.delete(from) ?? false;
+    return removedOut || removedIn;
+  }
+
+  /**
+   * Check whether edge `from -> to` exists.
+   * @param {string} from
+   * @param {string} to
+   * @returns {boolean}
+   */
+  hasEdge(from, to) {
+    return this._outgoing.get(from)?.has(to) ?? false;
+  }
+
+  /**
+   * Return all edges as `[from, to]` tuples.
+   * @returns {Array<[string, string]>}
+   */
+  edges() {
+    /** @type {Array<[string, string]>} */
+    const list = [];
+    for (const [from, targets] of this._outgoing.entries()) {
+      for (const to of targets) {
+        list.push([from, to]);
+      }
+    }
+    return list;
+  }
+
+  /**
    * List all node ids in insertion order.
    * @returns {string[]}
    */
