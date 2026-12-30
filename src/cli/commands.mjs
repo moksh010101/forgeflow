@@ -138,3 +138,78 @@ export async function cmdExplain(ctx) {
   }
   return 0;
 }
+
+/** @param {{ flags: any, positionals: string[], cwd?: string, out?: (s: string) => void }} ctx */
+export async function cmdCache(ctx) {
+  const cwd = ctx.cwd ?? process.cwd();
+  const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
+  const action = ctx.positionals[0] ?? 'stats';
+  const cacheDir = resolve(cwd, ctx.flags['cache-dir'] ?? '.forgeflow-cache');
+  const store = new CacheStore(cacheDir);
+  await store.init();
+  if (action === 'stats') {
+    const st = await store.stats();
+    out(`Cache entries: ${st.entries}, bytes: ${st.totalBytes}, dir: ${cacheDir}`);
+    return 0;
+  }
+  if (action === 'prune') {
+    const removed = await store.prune();
+    out(`Pruned ${removed} cache entr${removed === 1 ? 'y' : 'ies'}.`);
+    return 0;
+  }
+  if (action === 'clear') {
+    await store.clear();
+    out(`Cleared cache at ${cacheDir}.`);
+    return 0;
+  }
+  throw new ValidationError(`Unknown cache action "${action}". Expected: stats, prune, clear`);
+}
+
+/** @param {{ flags: any, cwd?: string, out?: (s: string) => void }} ctx */
+export async function cmdMatrix(ctx) {
+  const cwd = ctx.cwd ?? process.cwd();
+  const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
+  const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
+  const workflow = await loadWorkflowFile(cfgPath);
+  const expanded = expandTaskMatrices(workflow.tasks ?? {});
+  for (const [id, task] of Object.entries(expanded)) {
+    if (task._matrix) {
+      out(`${id}: ${JSON.stringify(task._matrix)}`);
+    }
+  }
+  return 0;
+}
+
+/** @param {{ cwd?: string, out?: (s: string) => void }} ctx */
+export async function cmdInit(ctx) {
+  const cwd = ctx.cwd ?? process.cwd();
+  const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
+  const target = join(cwd, 'forgeflow.json');
+  if (await pathExists(target)) {
+    out(`Already exists: ${target}`);
+    return 1;
+  }
+  const starter = {
+    name: 'my-workflow',
+    vars: { env: 'dev' },
+    tasks: {
+      lint: { run: 'echo "linting..."', description: 'Check code style' },
+      test: { run: 'echo "testing..."', deps: ['lint'], description: 'Run test suite' },
+      build: { run: 'echo "building..."', deps: ['test'], description: 'Build artifacts' },
+    },
+  };
+  await atomicWriteJson(target, starter);
+  out(`Created ${target}`);
+  return 0;
+}
+
+/** @param {{ out?: (s: string) => void }} ctx */
+export async function cmdDoctor(ctx) {
+  const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
+  const major = Number(process.versions.node.split('.')[0]);
+  const nodeOk = major >= 22;
+  out(`node: ${process.version} (${nodeOk ? 'ok' : 'requires >=22'})`);
+  out(`platform: ${process.platform} ${process.arch}`);
+  out(`cwd: ${process.cwd()}`);
+  return nodeOk ? 0 : 1;
+}
