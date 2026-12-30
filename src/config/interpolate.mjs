@@ -174,3 +174,61 @@ export function interpolateDeep(value, ctx = {}, options = {}) {
   }
   return value;
 }
+
+/**
+ * Validate a vars dictionary to ensure there are no self-referencing or cyclic templates.
+ * @param {Record<string, unknown>} vars
+ * @returns {string[] | null}
+ */
+export function findInterpolationCycle(vars) {
+  /** @type {Map<string, string[]>} */
+  const deps = new Map();
+  for (const [key, val] of Object.entries(vars)) {
+    if (typeof val !== 'string') continue;
+    const refs = [];
+    for (const tok of tokenizeTemplate(val)) {
+      if (tok.type !== 'expr') continue;
+      const exprPath = tok.value.split(':-')[0].trim();
+      if (exprPath.startsWith('vars.')) {
+        refs.push(exprPath.slice(5).split('.')[0]);
+      } else if (!exprPath.includes('.')) {
+        refs.push(exprPath);
+      }
+    }
+    deps.set(key, refs);
+  }
+
+  /** @type {Set<string>} */
+  const visiting = new Set();
+  /** @type {Set<string>} */
+  const visited = new Set();
+  /** @type {string[]} */
+  const stack = [];
+
+  /** @param {string} node */
+  function dfs(node) {
+    visiting.add(node);
+    stack.push(node);
+    for (const next of deps.get(node) ?? []) {
+      if (visiting.has(next)) {
+        return [...stack.slice(stack.indexOf(next)), next];
+      }
+      if (!visited.has(next) && deps.has(next)) {
+        const found = dfs(next);
+        if (found) return found;
+      }
+    }
+    stack.pop();
+    visiting.delete(node);
+    visited.add(node);
+    return null;
+  }
+
+  for (const key of deps.keys()) {
+    if (!visited.has(key)) {
+      const cycle = dfs(key);
+      if (cycle) return cycle;
+    }
+  }
+  return null;
+}
