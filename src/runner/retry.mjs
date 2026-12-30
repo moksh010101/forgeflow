@@ -82,3 +82,21 @@ export function computeRetryDelay(retryIndex, cfg, randomFn = Math.random) {
   const delta = (randomFn() * 2 - 1) * spread;
   return Math.min(cfg.maxDelayMs, Math.max(0, Math.round(base + delta)));
 }
+
+/**
+ * Decide whether a failed attempt should be retried based on exit code and custom predicate.
+ * @param {any} resultOrError
+ * @param {number} attempt 1-based attempt number that just failed
+ * @param {{ retryOnExitCodes: number[] | null, retryIf?: (err: unknown, attempt: number) => boolean }} cfg
+ * @returns {boolean}
+ */
+export function isRetryable(resultOrError, attempt, cfg) {
+  if (typeof cfg.retryIf === 'function') {
+    return Boolean(cfg.retryIf(resultOrError, attempt));
+  }
+  if (cfg.retryOnExitCodes && cfg.retryOnExitCodes.length > 0) {
+    const code = resultOrError?.exitCode;
+    return typeof code === 'number' && cfg.retryOnExitCodes.includes(code);
+  }
+  return true;
+}
