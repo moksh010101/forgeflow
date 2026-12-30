@@ -192,3 +192,33 @@ export function parseConditionTokens(tokens) {
   }
   return ast;
 }
+
+/**
+ * Apply comparison operators including equality, relational, and `in` membership.
+ * @param {string} op
+ * @param {any} left
+ * @param {any} right
+ * @returns {boolean}
+ */
+function applyComparison(op, left, right) {
+  switch (op) {
+    case '==':
+      return left === right || String(left ?? '') === String(right ?? '');
+    case '!=':
+      return !(left === right || String(left ?? '') === String(right ?? ''));
+    case '<':
+      return Number(left) < Number(right);
+    case '<=':
+      return Number(left) <= Number(right);
+    case '>':
+      return Number(left) > Number(right);
+    case '>=':
+      return Number(left) >= Number(right);
+    case 'in':
+      if (Array.isArray(right)) return right.includes(left);
+      if (typeof right === 'string') return right.includes(String(left));
+      return false;
+    default:
+      throw new ConfigError(`Unknown comparison operator: "${op}"`);
+  }
+}
