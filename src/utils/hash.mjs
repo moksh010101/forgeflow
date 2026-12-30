@@ -70,3 +70,36 @@ export function canonicalizeJson(value) {
 export function hashJson(value) {
   return hashString(canonicalizeJson(value));
 }
+
+/**
+ * Stream a file and compute its SHA-256 hex digest without buffering the whole file in memory.
+ * @param {string} filePath
+ * @returns {Promise<string>}
+ */
+export function hashFile(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    const stream = createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+/**
+ * Hash a deterministic subset of environment variables.
+ * @param {Record<string, string | undefined>} env
+ * @param {string[]} keys
+ * @returns {string}
+ */
+export function hashEnvSubset(env, keys) {
+  const sorted = [...new Set(keys)].sort();
+  /** @type {Record<string, string | null>} */
+  const subset = {};
+  for (const key of sorted) {
+    subset[key] = Object.prototype.hasOwnProperty.call(env, key) && env[key] !== undefined
+      ? String(env[key])
+      : null;
+  }
+  return hashJson(subset);
+}
