@@ -9,12 +9,15 @@ export function topologicalSort(graph) {
   const nodes = graph.nodes().sort();
   /** @type {Map<string, number>} */
   const inDegree = new Map();
+  /** @type {Map<string, string[]>} */
+  const adjacency = new Map();
   /** @type {string[]} */
   const ready = [];
 
   for (const id of nodes) {
     const deg = graph.inDegree(id);
     inDegree.set(id, deg);
+    adjacency.set(id, graph.successors(id));
     if (deg === 0) ready.push(id);
   }
 
@@ -24,7 +27,8 @@ export function topologicalSort(graph) {
     ready.sort();
     const current = /** @type {string} */ (ready.shift());
     order.push(current);
-    for (const next of graph.successors(current)) {
+    const nexts = adjacency.get(current) ?? [];
+    for (const next of nexts) {
       const remaining = (inDegree.get(next) ?? 0) - 1;
       inDegree.set(next, remaining);
       if (remaining === 0) ready.push(next);
@@ -94,12 +98,15 @@ export function executionLayers(graph) {
   const nodes = graph.nodes().sort();
   /** @type {Map<string, number>} */
   const inDegree = new Map();
+  /** @type {Map<string, string[]>} */
+  const adjacency = new Map();
   /** @type {string[]} */
   let current = [];
 
   for (const id of nodes) {
     const deg = graph.inDegree(id);
     inDegree.set(id, deg);
+    adjacency.set(id, graph.successors(id));
     if (deg === 0) current.push(id);
   }
 
@@ -114,7 +121,8 @@ export function executionLayers(graph) {
     /** @type {string[]} */
     const nextLayer = [];
     for (const node of current) {
-      for (const next of graph.successors(node)) {
+      const nexts = adjacency.get(node) ?? [];
+      for (const next of nexts) {
         const rem = (inDegree.get(next) ?? 0) - 1;
         inDegree.set(next, rem);
         if (rem === 0) nextLayer.push(next);
