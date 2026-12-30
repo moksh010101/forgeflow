@@ -49,10 +49,11 @@ export async function cmdRun(ctx) {
   const cwd = ctx.cwd ?? process.cwd();
   const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
   const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
-  const workflow = await loadWorkflowFile(cfgPath);
-  const graph = buildWorkflowGraph(workflow);
+  const loaded = await loadWorkflowFile(cfgPath);
+  const workflow = loaded.workflow ?? loaded;
+  const graph = loaded.graph ?? buildWorkflowGraph(workflow);
   const useCache = !ctx.flags['no-cache'];
-  const cacheDir = resolve(cwd, ctx.flags['cache-dir'] ?? workflow.cacheDir ?? '.forgeflow-cache');
+  const cacheDir = resolve(cwd, ctx.flags['cache-dir'] ?? workflow.cache?.dir ?? '.forgeflow-cache');
   const cacheStore = useCache ? new CacheStore(cacheDir) : undefined;
   if (cacheStore) await cacheStore.init();
 
@@ -82,8 +83,8 @@ export async function cmdGraph(ctx) {
   const cwd = ctx.cwd ?? process.cwd();
   const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
   const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
-  const workflow = await loadWorkflowFile(cfgPath);
-  const graph = buildWorkflowGraph(workflow);
+  const loaded = await loadWorkflowFile(cfgPath);
+  const graph = loaded.graph ?? buildWorkflowGraph(loaded.workflow ?? loaded);
   const format = ctx.flags.format ?? 'ascii';
   out(formatGraph(graph, format));
   return 0;
@@ -94,8 +95,8 @@ export async function cmdList(ctx) {
   const cwd = ctx.cwd ?? process.cwd();
   const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
   const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
-  const workflow = await loadWorkflowFile(cfgPath);
-  const graph = buildWorkflowGraph(workflow);
+  const loaded = await loadWorkflowFile(cfgPath);
+  const graph = loaded.graph ?? buildWorkflowGraph(loaded.workflow ?? loaded);
   const order = topologicalSort(graph);
   for (const id of order) {
     const task = graph.getNode(id) ?? {};
@@ -112,8 +113,8 @@ export async function cmdValidate(ctx) {
   const cwd = ctx.cwd ?? process.cwd();
   const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
   const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
-  const workflow = await loadWorkflowFile(cfgPath);
-  const graph = buildWorkflowGraph(workflow);
+  const loaded = await loadWorkflowFile(cfgPath);
+  const graph = loaded.graph ?? buildWorkflowGraph(loaded.workflow ?? loaded);
   validateGraph(graph);
   const layers = executionLayers(graph);
   out(`Valid workflow: ${graph.size} task(s), ${layers.length} layer(s), acyclic.`);
@@ -125,9 +126,10 @@ export async function cmdExplain(ctx) {
   const cwd = ctx.cwd ?? process.cwd();
   const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
   const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
-  const workflow = await loadWorkflowFile(cfgPath);
-  const graph = buildWorkflowGraph(workflow);
-  const cacheDir = resolve(cwd, ctx.flags['cache-dir'] ?? workflow.cacheDir ?? '.forgeflow-cache');
+  const loaded = await loadWorkflowFile(cfgPath);
+  const workflow = loaded.workflow ?? loaded;
+  const graph = loaded.graph ?? buildWorkflowGraph(workflow);
+  const cacheDir = resolve(cwd, ctx.flags['cache-dir'] ?? workflow.cache?.dir ?? '.forgeflow-cache');
   const cacheStore = new CacheStore(cacheDir);
   await cacheStore.init();
   const scheduler = new Scheduler({ cwd, useCache: true, cacheStore, env: workflow.env ?? {}, vars: workflow.vars ?? {} });
@@ -170,7 +172,8 @@ export async function cmdMatrix(ctx) {
   const cwd = ctx.cwd ?? process.cwd();
   const out = ctx.out ?? ((s) => process.stdout.write(`${s}\n`));
   const cfgPath = await resolveConfigPath(ctx.flags.config, cwd);
-  const workflow = await loadWorkflowFile(cfgPath);
+  const loaded = await loadWorkflowFile(cfgPath);
+  const workflow = loaded.workflow ?? loaded;
   const expanded = expandTaskMatrices(workflow.tasks ?? {});
   for (const [id, task] of Object.entries(expanded)) {
     if (task._matrix) {

@@ -30,8 +30,7 @@ describe('integration pipeline', () => {
         }),
         'utf8',
       );
-      const workflow = await loadWorkflowFile(cfgPath);
-      const graph = buildWorkflowGraph(workflow);
+      const { graph } = await loadWorkflowFile(cfgPath);
       const cache = new CacheStore(join(dir, '.cache'));
       await cache.init();
 

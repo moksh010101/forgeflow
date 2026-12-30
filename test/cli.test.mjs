@@ -37,7 +37,7 @@ describe('cli', () => {
       assert.equal(await cmdCache({ flags: {}, positionals: ['stats'], cwd: dir, out }), 0);
       assert.equal(await cmdDoctor({ out }), 0);
       assert.ok(lines.some((l) => l.includes('Valid workflow')));
-      assert.ok(lines.some((l) => l.includes('graph TD')));
+      assert.ok(lines.some((l) => l.includes('flowchart LR')));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
