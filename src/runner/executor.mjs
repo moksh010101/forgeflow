@@ -34,6 +34,17 @@ export function tailOutput(text, maxLines = 20) {
 }
 
 /**
+ * Truncate captured text beyond `maxBytes` keeping the trailing portion.
+ * @param {string} text
+ * @param {number} [maxBytes=1048576]
+ * @returns {string}
+ */
+export function capOutput(text, maxBytes = 1024 * 1024) {
+  if (text.length <= maxBytes) return text;
+  return `...[truncated]\n${text.slice(text.length - maxBytes)}`;
+}
+
+/**
  * Spawn a shell command and collect result metadata.
  * @param {string} taskId
  * @param {string} command
