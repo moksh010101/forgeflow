@@ -171,3 +171,38 @@ export function transitiveDependents(graph, id) {
   }
   return [...visited].sort();
 }
+
+/**
+ * Extract a subgraph containing the given target nodes and optionally their
+ * transitive dependencies or dependents.
+ * @template T
+ * @param {import('./dag.mjs').DirectedGraph<T>} graph
+ * @param {string[]} targets
+ * @param {{ includeDeps?: boolean, includeDependents?: boolean }} [options]
+ * @returns {import('./dag.mjs').DirectedGraph<T>}
+ */
+export function subgraph(graph, targets, options = {}) {
+  const includeDeps = options.includeDeps ?? true;
+  const includeDependents = options.includeDependents ?? false;
+  /** @type {Set<string>} */
+  const keep = new Set();
+
+  for (const target of targets) {
+    if (!graph.hasNode(target)) continue;
+    keep.add(target);
+    if (includeDeps) {
+      for (const dep of transitiveDeps(graph, target)) keep.add(dep);
+    }
+    if (includeDependents) {
+      for (const dep of transitiveDependents(graph, target)) keep.add(dep);
+    }
+  }
+
+  const result = graph.clone();
+  for (const id of result.nodes()) {
+    if (!keep.has(id)) {
+      result.removeNode(id);
+    }
+  }
+  return result;
+}
