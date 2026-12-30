@@ -71,3 +71,23 @@ export async function computeTaskFingerprint(task, ctx) {
     files,
   };
 }
+
+/**
+ * Explain which fingerprint components changed between a previous and current fingerprint.
+ * @param {{ components: Record<string, string> } | null} previous
+ * @param {{ components: Record<string, string> }} current
+ * @returns {string[]}
+ */
+export function explainFingerprintDiff(previous, current) {
+  if (!previous || !previous.components) {
+    return ['no previous cache entry'];
+  }
+  const reasons = [];
+  for (const [name, currVal] of Object.entries(current.components)) {
+    const prevVal = previous.components[name];
+    if (prevVal !== currVal) {
+      reasons.push(`${name} changed`);
+    }
+  }
+  return reasons;
+}
