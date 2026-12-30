@@ -29,8 +29,8 @@ describe('plugins', () => {
     const scheduler = new Scheduler({ concurrency: 2 });
     reg.applyTo(scheduler);
     const g = new DirectedGraph();
-    g.addNode('a', { fn: async () => 'ok' });
-    g.addNode('b', { fn: async () => 'ok' });
+    g.addNode('a', { run: async () => 'ok' });
+    g.addNode('b', { run: async () => 'ok' });
     g.addEdge('a', 'b');
     await scheduler.run(g);
     const stats = timing.getStats();
@@ -45,7 +45,7 @@ describe('plugins', () => {
     const scheduler = new Scheduler();
     new PluginRegistry().register(guard).applyTo(scheduler);
     const g = new DirectedGraph();
-    g.addNode('a', { fn: async () => 'ok' });
+    g.addNode('a', { run: async () => 'ok' });
     await assert.rejects(() => scheduler.run(g), ConfigError);
   });
 

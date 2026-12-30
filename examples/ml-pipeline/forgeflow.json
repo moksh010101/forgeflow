@@ -2,18 +2,18 @@
   "name": "ml-training-pipeline",
   "tasks": {
     "download": {
-      "run": "echo fetching dataset"
+      "cmd": "echo fetching dataset"
     },
     "validate-data": {
-      "run": "echo validating schema",
+      "cmd": "echo validating schema",
       "deps": ["download"]
     },
     "features": {
-      "run": "echo extracting features",
+      "cmd": "echo extracting features",
       "deps": ["validate-data"]
     },
     "train": {
-      "run": "echo training model",
+      "cmd": "echo training model",
       "deps": ["features"],
       "matrix": {
         "axes": {
@@ -23,7 +23,7 @@
       }
     },
     "evaluate": {
-      "run": "echo evaluating candidates",
+      "cmd": "echo evaluating candidates",
       "deps": ["train"]
     }
   }

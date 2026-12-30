@@ -4,20 +4,20 @@ name = "monorepo-pipeline"
 scope = "all"
 
 [tasks.core]
-run = "echo build packages/core"
+cmd = "echo build packages/core"
 description = "Compile shared core library"
 
 [tasks.ui]
-run = "echo build packages/ui"
+cmd = "echo build packages/ui"
 deps = ["core"]
 description = "Build component library"
 
 [tasks.api]
-run = "echo build packages/api"
+cmd = "echo build packages/api"
 deps = ["core"]
 description = "Build backend API service"
 
 [tasks.e2e]
-run = "echo run e2e tests"
+cmd = "echo run e2e tests"
 deps = ["ui", "api"]
 description = "Run end-to-end verification"

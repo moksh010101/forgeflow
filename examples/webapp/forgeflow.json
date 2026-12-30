@@ -5,24 +5,24 @@
   },
   "tasks": {
     "install": {
-      "run": "echo installing dependencies",
+      "cmd": "echo installing dependencies",
       "description": "Install project packages"
     },
     "lint": {
-      "run": "echo running linter",
+      "cmd": "echo running linter",
       "deps": ["install"],
       "inputs": ["src/**/*.mjs"]
     },
     "typecheck": {
-      "run": "echo checking types",
+      "cmd": "echo checking types",
       "deps": ["install"]
     },
     "test": {
-      "run": "echo running unit tests",
+      "cmd": "echo running unit tests",
       "deps": ["install"]
     },
     "build": {
-      "run": "echo building for ${vars.target}",
+      "cmd": "echo building for ${vars.target}",
       "deps": ["lint", "typecheck", "test"]
     }
   }

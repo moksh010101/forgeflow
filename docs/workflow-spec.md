@@ -14,7 +14,8 @@ ForgeFlow supports both `forgeflow.json` and TOML-lite `forgeflow.toml` files.
 
 ## Task Keys
 
-- `run`: shell command string
+- `cmd`: shell command string
+- `run`: JavaScript function (when using the programmatic API)
 - `deps`: array of upstream task IDs
 - `inputs`: glob patterns included in cache fingerprinting
 - `outputs`: output paths required for cache reuse

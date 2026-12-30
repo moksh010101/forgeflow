@@ -24,8 +24,8 @@ describe('integration pipeline', () => {
         JSON.stringify({
           name: 'int-test',
           tasks: {
-            prep: { run: `node -e "require('fs').writeFileSync('${outPath.replaceAll('\\', '\\\\')}', 'done')"`, inputs: ['src.txt'], outputs: ['out.txt'] },
-            verify: { run: 'echo verified', deps: ['prep'] },
+            prep: { cmd: `node -e "require('fs').writeFileSync('${outPath.replaceAll('\\', '\\\\')}', 'done')"`, inputs: ['src.txt'], outputs: ['out.txt'] },
+            verify: { cmd: 'echo verified', deps: ['prep'] },
           },
         }),
         'utf8',

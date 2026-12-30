@@ -193,9 +193,9 @@ export async function cmdInit(ctx) {
     name: 'my-workflow',
     vars: { env: 'dev' },
     tasks: {
-      lint: { run: 'echo "linting..."', description: 'Check code style' },
-      test: { run: 'echo "testing..."', deps: ['lint'], description: 'Run test suite' },
-      build: { run: 'echo "building..."', deps: ['test'], description: 'Build artifacts' },
+      lint: { cmd: 'echo "linting..."', description: 'Check code style' },
+      test: { cmd: 'echo "testing..."', deps: ['lint'], description: 'Run test suite' },
+      build: { cmd: 'echo "building..."', deps: ['test'], description: 'Build artifacts' },
     },
   };
   await atomicWriteJson(target, starter);

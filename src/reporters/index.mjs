@@ -6,7 +6,12 @@ import { TableReporter } from './table.mjs';
 import { GhaReporter } from './gha.mjs';
 import { HistogramReporter } from './histogram.mjs';
 
-export { PlainReporter, TreeReporter, JsonlReporter, TableReporter, GhaReporter, HistogramReporter };
+export { PlainReporter, STATUS_SYMBOLS, colorizeStatus } from './plain.mjs';
+export { TreeReporter } from './tree.mjs';
+export { JsonlReporter } from './jsonl.mjs';
+export { TableReporter } from './table.mjs';
+export { GhaReporter } from './gha.mjs';
+export { HistogramReporter } from './histogram.mjs';
 
 export const REPORTER_NAMES = ['plain', 'tree', 'jsonl', 'table', 'gha', 'histogram'];
 
