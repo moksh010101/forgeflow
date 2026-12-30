@@ -37,3 +37,49 @@ export function topologicalSort(graph) {
   }
   return order;
 }
+
+/**
+ * Detect a cycle in the graph and return the exact closed path (e.g. ['a', 'b', 'a']),
+ * or null if the graph is acyclic.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @returns {string[] | null}
+ */
+export function findCycle(graph) {
+  const nodes = graph.nodes().sort();
+  /** @type {Map<string, number>} */
+  const state = new Map(); // 0=unvisited, 1=visiting, 2=done
+  /** @type {string[]} */
+  const stack = [];
+
+  /**
+   * @param {string} node
+   * @returns {string[] | null}
+   */
+  function dfs(node) {
+    state.set(node, 1);
+    stack.push(node);
+    const nexts = graph.successors(node).sort();
+    for (const next of nexts) {
+      const st = state.get(next) ?? 0;
+      if (st === 1) {
+        const startIdx = stack.indexOf(next);
+        return [...stack.slice(startIdx), next];
+      }
+      if (st === 0) {
+        const found = dfs(next);
+        if (found) return found;
+      }
+    }
+    stack.pop();
+    state.set(node, 2);
+    return null;
+  }
+
+  for (const node of nodes) {
+    if ((state.get(node) ?? 0) === 0) {
+      const cycle = dfs(node);
+      if (cycle) return cycle;
+    }
+  }
+  return null;
+}
