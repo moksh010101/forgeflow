@@ -222,3 +222,56 @@ function applyComparison(op, left, right) {
       throw new ConfigError(`Unknown comparison operator: "${op}"`);
   }
 }
+
+/**
+ * Resolve a dotted identifier path against the condition context.
+ * @param {string} name
+ * @param {Record<string, any>} ctx
+ * @returns {unknown}
+ */
+function lookupContext(name, ctx) {
+  const parts = name.split('.');
+  let cursor = ctx;
+  for (const part of parts) {
+    if (cursor === null || cursor === undefined || typeof cursor !== 'object') {
+      return undefined;
+    }
+    cursor = cursor[part];
+  }
+  return cursor;
+}
+
+/**
+ * Evaluate a parsed AST node against a context object and helper functions.
+ * @param {any} node
+ * @param {Record<string, any>} ctx
+ * @param {Record<string, (...args: any[]) => any>} helpers
+ * @returns {any}
+ */
+function evalAst(node, ctx, helpers) {
+  switch (node.kind) {
+    case 'literal':
+      return node.value;
+    case 'array':
+      return node.items.map((item) => evalAst(item, ctx, helpers));
+    case 'ident':
+      return lookupContext(node.name, ctx);
+    case 'unary':
+      return !evalAst(node.operand, ctx, helpers);
+    case 'binary': {
+      if (node.op === '&&') return Boolean(evalAst(node.left, ctx, helpers)) && Boolean(evalAst(node.right, ctx, helpers));
+      if (node.op === '||') return Boolean(evalAst(node.left, ctx, helpers)) || Boolean(evalAst(node.right, ctx, helpers));
+      return applyComparison(node.op, evalAst(node.left, ctx, helpers), evalAst(node.right, ctx, helpers));
+    }
+    case 'call': {
+      const fn = helpers[node.name];
+      if (!fn) {
+        throw new ConfigError(`Unknown condition function: "${node.name}"`);
+      }
+      const args = node.args.map((a) => evalAst(a, ctx, helpers));
+      return fn(...args);
+    }
+    default:
+      throw new ConfigError(`Unknown AST node kind: ${node.kind}`);
+  }
+}
