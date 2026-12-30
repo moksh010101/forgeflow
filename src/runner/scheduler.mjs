@@ -339,4 +339,56 @@ export class Scheduler extends EventEmitter {
       runOptions.signal?.removeEventListener('abort', onParentAbort);
     }
   }
+
+  /**
+   * Explain why each task in a workflow would run or hit cache without executing it.
+   * @param {import('../graph/dag.mjs').DirectedGraph<Record<string, any>>} fullGraph
+   * @param {{ targets?: string[] }} [options]
+   */
+  async explain(fullGraph, options = {}) {
+    const graph = options.targets && options.targets.length > 0
+      ? subgraph(fullGraph, options.targets, { includeDeps: true })
+      : fullGraph.clone();
+    const order = topologicalSort(graph);
+    /** @type {Record<string, string>} */
+    const fpMap = {};
+    /** @type {Array<{ id: string, deps: string[], action: string, cacheKey?: string, reason: string }>} */
+    const plan = [];
+
+    for (const id of order) {
+      const task = graph.getNode(id) ?? {};
+      const deps = graph.predecessors(id).sort();
+      if (task.if !== undefined && !evaluateCondition(task.if, { env: { ...process.env, ...this.env, ...(task.env ?? {}) }, vars: this.vars, matrix: task._matrix ?? {}, dryRun: this.dryRun }, { cwd: this.cwd })) {
+        plan.push({ id, deps, action: 'skip', reason: `condition false: ${task.if}` });
+        continue;
+      }
+      if (!this.cacheStore || task.cache === false) {
+        plan.push({ id, deps, action: 'run', reason: task.cache === false ? 'cache disabled' : 'no cache store' });
+        continue;
+      }
+      /** @type {Record<string, string>} */
+      const depHashes = {};
+      for (const dep of deps) {
+        if (fpMap[dep]) depHashes[dep] = fpMap[dep];
+      }
+      const fp = await computeTaskFingerprint(task, {
+        cwd: task.cwd ?? this.cwd,
+        env: this.env,
+        depHashes,
+      });
+      fpMap[id] = fp.key;
+      const cached = await this.cacheStore.get(fp.key);
+      if (!cached) {
+        plan.push({ id, deps, action: 'run', cacheKey: fp.key, reason: 'cache miss' });
+        continue;
+      }
+      const outCheck = await checkOutputsExist(task.cwd ?? this.cwd, task.outputs ?? []);
+      if (!outCheck.allExist) {
+        plan.push({ id, deps, action: 'run', cacheKey: fp.key, reason: `missing outputs: ${outCheck.missing.join(', ')}` });
+        continue;
+      }
+      plan.push({ id, deps, action: 'cached', cacheKey: fp.key, reason: 'up-to-date cache hit' });
+    }
+    return { order, layers: executionLayers(graph), plan };
+  }
 }
