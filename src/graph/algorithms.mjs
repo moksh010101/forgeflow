@@ -206,3 +206,61 @@ export function subgraph(graph, targets, options = {}) {
   }
   return result;
 }
+
+/**
+ * Compute the longest weighted path (critical path) across a DAG.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {(id: string, data: any) => number} [weightFn]
+ * @returns {{ path: string[], totalWeight: number, weights: Record<string, number> }}
+ */
+export function criticalPath(graph, weightFn = () => 1) {
+  const order = topologicalSort(graph);
+  if (order.length === 0) {
+    return { path: [], totalWeight: 0, weights: {} };
+  }
+
+  /** @type {Record<string, number>} */
+  const weights = {};
+  /** @type {Map<string, number>} */
+  const dist = new Map();
+  /** @type {Map<string, string | null>} */
+  const prev = new Map();
+
+  for (const id of order) {
+    const w = Math.max(0, Number(weightFn(id, graph.getNode(id)) ?? 0));
+    weights[id] = w;
+    let bestDist = w;
+    /** @type {string | null} */
+    let bestPrev = null;
+    for (const p of graph.predecessors(id)) {
+      const candidate = (dist.get(p) ?? 0) + w;
+      if (candidate > bestDist) {
+        bestDist = candidate;
+        bestPrev = p;
+      }
+    }
+    dist.set(id, bestDist);
+    prev.set(id, bestPrev);
+  }
+
+  let endNode = order[0];
+  let maxDist = dist.get(endNode) ?? 0;
+  for (const id of order) {
+    const d = dist.get(id) ?? 0;
+    if (d > maxDist) {
+      maxDist = d;
+      endNode = id;
+    }
+  }
+
+  /** @type {string[]} */
+  const path = [];
+  /** @type {string | null | undefined} */
+  let cursor = endNode;
+  while (cursor) {
+    path.push(cursor);
+    cursor = prev.get(cursor);
+  }
+  path.reverse();
+  return { path, totalWeight: maxDist, weights };
+}
