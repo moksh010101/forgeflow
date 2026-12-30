@@ -148,3 +148,177 @@ export function executeCommand(taskId, command, options = {}) {
     });
   });
 }
+
+/**
+ * Execute an in-process JavaScript task function with AbortController & timeout support.
+ * @param {string} taskId
+ * @param {(ctx: { taskId: string, cwd: string, env: Record<string, string | undefined>, signal: AbortSignal, log: (msg: string) => void, outputs: Record<string, any> }) => unknown} fn
+ * @param {{
+ *   cwd?: string,
+ *   env?: Record<string, string | undefined>,
+ *   timeoutMs?: number,
+ *   signal?: AbortSignal,
+ *   outputs?: Record<string, any>,
+ *   onStdout?: (chunk: string) => void,
+ *   onStderr?: (chunk: string) => void
+ * }} [options]
+ * @returns {Promise<TaskResult>}
+ */
+export async function executeFunction(taskId, fn, options = {}) {
+  const start = performance.now();
+  const controller = new AbortController();
+  let stdout = '';
+  let stderr = '';
+  let timedOut = false;
+  let aborted = false;
+
+  const onParentAbort = () => {
+    aborted = true;
+    controller.abort(options.signal?.reason);
+  };
+  if (options.signal) {
+    if (options.signal.aborted) onParentAbort();
+    else options.signal.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  const timeoutPromise = options.timeoutMs && options.timeoutMs > 0
+    ? new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          const err = new TimeoutError(`Task "${taskId}" timed out after ${options.timeoutMs}ms`, {
+            taskId,
+            timeoutMs: options.timeoutMs,
+          });
+          controller.abort(err);
+          reject(err);
+        }, options.timeoutMs);
+        timer.unref?.();
+      })
+    : null;
+
+  const log = (/** @type {string} */ msg) => {
+    const line = `${String(msg)}\n`;
+    stdout += line;
+    options.onStdout?.(line);
+  };
+
+  try {
+    const callPromise = Promise.resolve().then(() =>
+      fn({
+        taskId,
+        cwd: options.cwd ?? process.cwd(),
+        env: { ...process.env, ...(options.env ?? {}) },
+        signal: controller.signal,
+        log,
+        outputs: options.outputs ?? {},
+      }),
+    );
+    const output = timeoutPromise
+      ? await Promise.race([callPromise, timeoutPromise])
+      : await callPromise;
+    return {
+      id: taskId,
+      status: 'passed',
+      exitCode: 0,
+      signal: null,
+      durationMs: Math.max(0, performance.now() - start),
+      stdout,
+      stderr,
+      attempts: 1,
+      timedOut: false,
+      aborted: false,
+      output,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    stderr += `${message}\n`;
+    options.onStderr?.(`${message}\n`);
+    return {
+      id: taskId,
+      status: 'failed',
+      exitCode: 1,
+      signal: null,
+      durationMs: Math.max(0, performance.now() - start),
+      stdout,
+      stderr,
+      attempts: 1,
+      timedOut,
+      aborted,
+      error: err instanceof Error ? err : new Error(message),
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
+/**
+ * Execute a task definition (either `run` JS function or `cmd` shell command / command array).
+ * @param {string} taskId
+ * @param {Record<string, any>} task
+ * @param {{
+ *   cwd?: string,
+ *   env?: Record<string, string | undefined>,
+ *   signal?: AbortSignal,
+ *   outputs?: Record<string, any>,
+ *   onStdout?: (chunk: string) => void,
+ *   onStderr?: (chunk: string) => void
+ * }} [options]
+ * @returns {Promise<TaskResult>}
+ */
+export async function executeTask(taskId, task, options = {}) {
+  const timeoutMs = task.timeout !== undefined ? parseDuration(task.timeout) : undefined;
+  const cwd = task.cwd ? task.cwd : options.cwd;
+  const env = { ...(options.env ?? {}), ...(task.env ?? {}) };
+
+  if (typeof task.run === 'function') {
+    return executeFunction(taskId, task.run, {
+      ...options,
+      cwd,
+      env,
+      timeoutMs,
+    });
+  }
+
+  if (Array.isArray(task.cmd)) {
+    const start = performance.now();
+    let stdout = '';
+    let stderr = '';
+    for (const part of task.cmd) {
+      const res = await executeCommand(taskId, part, {
+        ...options,
+        cwd,
+        env,
+        shell: task.shell ?? true,
+        timeoutMs,
+      });
+      stdout += res.stdout;
+      stderr += res.stderr;
+      if (res.status !== 'passed') {
+        return { ...res, stdout, stderr, durationMs: Math.max(0, performance.now() - start) };
+      }
+    }
+    return {
+      id: taskId,
+      status: 'passed',
+      exitCode: 0,
+      signal: null,
+      durationMs: Math.max(0, performance.now() - start),
+      stdout,
+      stderr,
+      attempts: 1,
+      timedOut: false,
+      aborted: false,
+    };
+  }
+
+  return executeCommand(taskId, String(task.cmd ?? ''), {
+    ...options,
+    cwd,
+    env,
+    shell: task.shell ?? true,
+    timeoutMs,
+  });
+}
