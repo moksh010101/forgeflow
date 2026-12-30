@@ -1,0 +1,31 @@
+{
+  "name": "forgeflow",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js DAG workflow and incremental build task runner",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "bin": {
+    "forgeflow": "./bin/forgeflow.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "bench": "node benchmarks/bench_dag.mjs"
+  },
+  "keywords": [
+    "dag",
+    "workflow",
+    "build",
+    "task-runner",
+    "cache",
+    "incremental",
+    "esm",
+    "zero-dependency"
+  ],
+  "license": "MIT"
+}
