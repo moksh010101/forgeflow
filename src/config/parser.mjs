@@ -37,8 +37,22 @@ export function parseJsonWorkflow(source, file) {
  * @returns {string}
  */
 export function stripTomlComment(line) {
-  const hashIdx = line.indexOf('#');
-  return hashIdx === -1 ? line : line.slice(0, hashIdx);
+  let quote = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"') {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '#') {
+      return line.slice(0, i);
+    }
+  }
+  return line;
 }
 
 /**
