@@ -131,6 +131,17 @@ export class CacheStore {
     return existed;
   }
 
+  /**
+   * List all indexed cache keys sorted by most recently accessed first.
+   * @returns {Promise<Array<{ key: string, size: number, createdAt: number, lastAccess: number, digest: string, meta?: Record<string, unknown> }>>}
+   */
+  async listEntries() {
+    await this.init();
+    return Object.entries(this._index.entries)
+      .map(([key, info]) => ({ key, ...info }))
+      .sort((a, b) => b.lastAccess - a.lastAccess);
+  }
+
   async _saveIndex() {
     await atomicWriteJson(this.indexFile, this._index);
   }
