@@ -1,0 +1,29 @@
+{
+  "name": "webapp-ci",
+  "vars": {
+    "target": "production"
+  },
+  "tasks": {
+    "install": {
+      "run": "echo installing dependencies",
+      "description": "Install project packages"
+    },
+    "lint": {
+      "run": "echo running linter",
+      "deps": ["install"],
+      "inputs": ["src/**/*.mjs"]
+    },
+    "typecheck": {
+      "run": "echo checking types",
+      "deps": ["install"]
+    },
+    "test": {
+      "run": "echo running unit tests",
+      "deps": ["install"]
+    },
+    "build": {
+      "run": "echo building for ${vars.target}",
+      "deps": ["lint", "typecheck", "test"]
+    }
+  }
+}
