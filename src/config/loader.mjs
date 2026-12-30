@@ -93,3 +93,24 @@ async function loadWithExtends(filePath, seen = new Set()) {
   delete merged.extends;
   return merged;
 }
+
+/**
+ * Merge modular workflow fragments listed in `includes`.
+ * @param {Record<string, any>} workflow
+ * @param {string} baseDir
+ * @param {Set<string>} seen
+ * @returns {Promise<Record<string, any>>}
+ */
+async function resolveIncludes(workflow, baseDir, seen) {
+  if (!Array.isArray(workflow.includes) || workflow.includes.length === 0) {
+    return workflow;
+  }
+  let merged = { ...workflow };
+  for (const rel of workflow.includes) {
+    const incPath = resolve(baseDir, rel);
+    const fragment = await loadWithExtends(incPath, new Set(seen));
+    merged = mergeWorkflows(merged, fragment);
+  }
+  delete merged.includes;
+  return merged;
+}
