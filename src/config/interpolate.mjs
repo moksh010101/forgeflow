@@ -50,3 +50,51 @@ export function tokenizeTemplate(input) {
   if (text) tokens.push({ type: 'text', value: text });
   return tokens;
 }
+
+/**
+ * Read a value from a nested object using dot-separated path segments.
+ * @param {Record<string, any>} obj
+ * @param {string[]} path
+ * @returns {unknown}
+ */
+function getByPath(obj, path) {
+  let cursor = obj;
+  for (const key of path) {
+    if (cursor === null || cursor === undefined || typeof cursor !== 'object') {
+      return undefined;
+    }
+    cursor = cursor[key];
+  }
+  return cursor;
+}
+
+/**
+ * Resolve a single expression path against `{ env, vars, tasks, matrix }`.
+ * @param {string} exprPath
+ * @param {{ env?: Record<string, string | undefined>, vars?: Record<string, any>, tasks?: Record<string, any>, matrix?: Record<string, any> }} ctx
+ * @returns {unknown}
+ */
+function resolvePath(exprPath, ctx) {
+  const env = ctx.env ?? process.env;
+  const vars = ctx.vars ?? {};
+  const tasks = ctx.tasks ?? {};
+  const matrix = ctx.matrix ?? {};
+
+  if (exprPath.startsWith('env.')) {
+    return env[exprPath.slice(4)];
+  }
+  if (exprPath.startsWith('vars.')) {
+    return getByPath(vars, exprPath.slice(5).split('.'));
+  }
+  if (exprPath.startsWith('matrix.')) {
+    return getByPath(matrix, exprPath.slice(7).split('.'));
+  }
+  if (exprPath.startsWith('task.')) {
+    const rest = exprPath.slice(5).split('.');
+    if (rest.length >= 2) {
+      const [taskId, ...fieldPath] = rest;
+      return getByPath(tasks[taskId] ?? {}, fieldPath);
+    }
+  }
+  return getByPath(vars, exprPath.split('.'));
+}
