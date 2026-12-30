@@ -172,6 +172,7 @@ function validateTask(taskId, task, issues) {
 function checkUnknownKeys(obj, allowed, prefix, issues) {
   const allowedSet = new Set(allowed);
   for (const key of Object.keys(obj)) {
+    if (key.startsWith('_')) continue;
     if (!allowedSet.has(key)) {
       const path = prefix ? `${prefix}.${key}` : key;
       issues.push({
