@@ -96,3 +96,28 @@ export function formatDuration(ms, options = {}) {
   }
   return parts.join(verbose ? ', ' : '');
 }
+
+/**
+ * Parse a duration returning null on invalid input instead of throwing.
+ * @param {string | number} input
+ * @returns {number | null}
+ */
+export function tryParseDuration(input) {
+  try {
+    return parseDuration(input);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Format milliseconds with fractional seconds for short task timings (e.g. "1.23s").
+ * @param {number} ms
+ * @returns {string}
+ */
+export function formatElapsed(ms) {
+  const safe = Math.max(0, ms);
+  if (safe < 1000) return `${Math.round(safe)}ms`;
+  if (safe < 60_000) return `${(safe / 1000).toFixed(safe < 10_000 ? 2 : 1)}s`;
+  return formatDuration(safe, { maxUnits: 2 });
+}
