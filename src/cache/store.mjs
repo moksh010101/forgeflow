@@ -41,12 +41,16 @@ export class CacheStore {
   async init() {
     await ensureDir(this.objectsDir);
     if (!this._index) {
-      this._index = await readJsonOr(this.indexFile, {
-        version: 1,
-        hits: 0,
-        misses: 0,
-        entries: {},
-      });
+      try {
+        const loaded = await readJsonOr(this.indexFile, null);
+        if (loaded && typeof loaded === 'object' && loaded.entries && typeof loaded.entries === 'object') {
+          this._index = loaded;
+        } else {
+          this._index = { version: 1, hits: 0, misses: 0, entries: {} };
+        }
+      } catch {
+        this._index = { version: 1, hits: 0, misses: 0, entries: {} };
+      }
     }
   }
 
