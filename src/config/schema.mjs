@@ -182,3 +182,76 @@ function checkUnknownKeys(obj, allowed, prefix, issues) {
     }
   }
 }
+
+/**
+ * Validate cache configuration block.
+ * @param {any} cache
+ * @param {Array<{ path: string, message: string, suggestion?: string }>} issues
+ */
+function validateCacheConfig(cache, issues) {
+  if (typeof cache === 'boolean') return;
+  if (!cache || typeof cache !== 'object' || Array.isArray(cache)) {
+    issues.push({ path: 'cache', message: 'cache must be a boolean or object' });
+    return;
+  }
+  if (cache.dir !== undefined && typeof cache.dir !== 'string') {
+    issues.push({ path: 'cache.dir', message: 'cache.dir must be a string path' });
+  }
+  if (cache.maxSizeBytes !== undefined && (typeof cache.maxSizeBytes !== 'number' || cache.maxSizeBytes < 0)) {
+    issues.push({ path: 'cache.maxSizeBytes', message: 'cache.maxSizeBytes must be a non-negative number' });
+  }
+}
+
+/**
+ * Validate a parsed workflow definition. Returns issues array without throwing.
+ * @param {any} workflow
+ * @returns {{ valid: boolean, issues: Array<{ path: string, message: string, suggestion?: string }> }}
+ */
+export function validateWorkflow(workflow) {
+  /** @type {Array<{ path: string, message: string, suggestion?: string }>} */
+  const issues = [];
+  if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) {
+    return { valid: false, issues: [{ path: '', message: 'Workflow must be an object' }] };
+  }
+
+  checkUnknownKeys(workflow, WORKFLOW_KEYS, '', issues);
+  validateTopLevel(workflow, issues);
+  if (workflow.cache !== undefined) validateCacheConfig(workflow.cache, issues);
+
+  if (workflow.tasks && typeof workflow.tasks === 'object' && !Array.isArray(workflow.tasks)) {
+    const taskIds = Object.keys(workflow.tasks);
+    const taskSet = new Set(taskIds);
+    for (const [id, task] of Object.entries(workflow.tasks)) {
+      if (task && typeof task === 'object' && !Array.isArray(task)) {
+        checkUnknownKeys(task, TASK_KEYS, `tasks.${id}`, issues);
+      }
+      validateTask(id, task, issues);
+      if (task && Array.isArray(task.deps)) {
+        for (const dep of task.deps) {
+          if (typeof dep === 'string' && !taskSet.has(dep)) {
+            issues.push({
+              path: `tasks.${id}.deps`,
+              message: `Unknown dependency "${dep}"`,
+              suggestion: suggestClosestKey(dep, taskIds),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return { valid: issues.length === 0, issues };
+}
+
+/**
+ * Validate a workflow and throw ValidationError when any issue exists.
+ * @param {any} workflow
+ */
+export function assertValidWorkflow(workflow) {
+  const result = validateWorkflow(workflow);
+  if (!result.valid) {
+    throw new ValidationError(`Workflow validation failed with ${result.issues.length} issue(s)`, {
+      issues: result.issues,
+    });
+  }
+}
