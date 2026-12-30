@@ -185,4 +185,48 @@ export class DirectedGraph {
   nodes() {
     return [...this._nodes.keys()];
   }
+
+  /**
+   * Return all root nodes (in-degree === 0), sorted deterministically.
+   * @returns {string[]}
+   */
+  roots() {
+    return this.nodes().filter((id) => (this._incoming.get(id)?.size ?? 0) === 0).sort();
+  }
+
+  /**
+   * Return all leaf nodes (out-degree === 0), sorted deterministically.
+   * @returns {string[]}
+   */
+  leaves() {
+    return this.nodes().filter((id) => (this._outgoing.get(id)?.size ?? 0) === 0).sort();
+  }
+
+  /** @returns {number} */
+  get size() {
+    return this._nodes.size;
+  }
+
+  /** @returns {number} */
+  get edgeCount() {
+    let count = 0;
+    for (const set of this._outgoing.values()) count += set.size;
+    return count;
+  }
+
+  /**
+   * Create a shallow clone of the graph structure and node references.
+   * @returns {DirectedGraph<T>}
+   */
+  clone() {
+    /** @type {DirectedGraph<T>} */
+    const copy = new DirectedGraph();
+    for (const [id, data] of this._nodes.entries()) {
+      copy.addNode(id, data);
+    }
+    for (const [from, to] of this.edges()) {
+      copy.addEdge(from, to);
+    }
+    return copy;
+  }
 }
