@@ -25,6 +25,23 @@ export class EventEmitter {
   }
 
   /**
+   * Register a one-time listener invoked at most once.
+   * @param {string} event
+   * @param {(...args: any[]) => unknown} fn
+   * @returns {() => void}
+   */
+  once(event, fn) {
+    let list = this._listeners.get(event);
+    if (!list) {
+      list = [];
+      this._listeners.set(event, list);
+    }
+    const entry = { fn, once: true };
+    list.push(entry);
+    return () => this.off(event, fn);
+  }
+
+  /**
    * Remove a previously registered listener.
    * @param {string} event
    * @param {(...args: any[]) => unknown} fn
@@ -78,8 +95,28 @@ export class EventEmitter {
    * @returns {Array<{ key: string, entry: { fn: Function, once: boolean } }>}
    */
   _collectMatching(event) {
-    const direct = this._listeners.get(event);
-    if (!direct) return [];
-    return direct.map((entry) => ({ key: event, entry }));
+    /** @type {Array<{ key: string, entry: { fn: Function, once: boolean } }>} */
+    const out = [];
+    for (const [pattern, list] of this._listeners.entries()) {
+      if (pattern === event || matchesWildcard(pattern, event)) {
+        for (const entry of list) {
+          out.push({ key: pattern, entry });
+        }
+      }
+    }
+    return out;
   }
+}
+
+/**
+ * Check if an event pattern (supporting `*` wildcard) matches an event name.
+ * @param {string} pattern
+ * @param {string} event
+ * @returns {boolean}
+ */
+function matchesWildcard(pattern, event) {
+  if (pattern === '*') return true;
+  if (!pattern.includes('*')) return false;
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${escaped}$`).test(event);
 }
