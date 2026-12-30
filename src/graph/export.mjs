@@ -84,3 +84,30 @@ export function exportDot(graph, options = {}) {
 function escapeDot(str) {
   return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
+
+/**
+ * Render a DAG as a Mermaid flowchart diagram.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {{ direction?: 'LR' | 'TD' | 'TB', status?: Record<string, string> }} [options]
+ * @returns {string}
+ */
+export function exportMermaid(graph, options = {}) {
+  const direction = options.direction ?? 'LR';
+  const status = options.status ?? {};
+  const lines = [`flowchart ${direction}`];
+
+  /** @param {string} id */
+  const safeId = (id) => `n_${id.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+
+  for (const id of graph.nodes().sort()) {
+    const key = safeId(id);
+    const label = status[id] ? `${id} (${status[id]})` : id;
+    lines.push(`  ${key}["${label.replace(/"/g, '&quot;')}"]`);
+  }
+
+  for (const [from, to] of graph.edges().sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))) {
+    lines.push(`  ${safeId(from)} --> ${safeId(to)}`);
+  }
+
+  return lines.join('\n');
+}
