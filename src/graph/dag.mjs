@@ -229,4 +229,43 @@ export class DirectedGraph {
     }
     return copy;
   }
+
+  /**
+   * Serialize the graph to a deterministic adjacency JSON structure.
+   * @returns {{ nodes: Array<{ id: string, deps: string[], data: T }>, edges: Array<[string, string]> }}
+   */
+  toJSON() {
+    const ids = this.nodes().sort();
+    return {
+      nodes: ids.map((id) => ({
+        id,
+        deps: this.predecessors(id).sort(),
+        data: /** @type {T} */ (this._nodes.get(id)),
+      })),
+      edges: this.edges().sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])),
+    };
+  }
+
+  /**
+   * Build a DirectedGraph from a map of task definitions containing optional `deps` arrays.
+   * @param {Record<string, { deps?: string[] } & Record<string, unknown>>} tasks
+   * @returns {DirectedGraph<Record<string, unknown>>}
+   */
+  static fromTasks(tasks) {
+    /** @type {DirectedGraph<Record<string, unknown>>} */
+    const graph = new DirectedGraph();
+    for (const [id, task] of Object.entries(tasks)) {
+      graph.addNode(id, { ...task, id });
+    }
+    for (const [id, task] of Object.entries(tasks)) {
+      const deps = Array.isArray(task.deps) ? task.deps : [];
+      for (const dep of deps) {
+        if (!graph.hasNode(dep)) {
+          throw new GraphError(`Task "${id}" depends on unknown task "${dep}"`);
+        }
+        graph.addEdge(dep, id);
+      }
+    }
+    return graph;
+  }
 }
