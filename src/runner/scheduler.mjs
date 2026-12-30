@@ -70,6 +70,7 @@ export class Scheduler extends EventEmitter {
 
     const controller = new AbortController();
     const onParentAbort = () => controller.abort(runOptions.signal?.reason);
+    const maxParallelObserved = { value: 0 };
     if (runOptions.signal) {
       if (runOptions.signal.aborted) onParentAbort();
       else runOptions.signal.addEventListener('abort', onParentAbort, { once: true });
@@ -235,6 +236,9 @@ export class Scheduler extends EventEmitter {
             if (!pending.has(nextId)) continue;
             pending.delete(nextId);
             runningCount += 1;
+            if (runningCount > maxParallelObserved.value) {
+              maxParallelObserved.value = runningCount;
+            }
 
             runSingleTask(nextId)
               .then((res) => {
@@ -299,6 +303,7 @@ export class Scheduler extends EventEmitter {
         ok: !failedAny && counts.failed === 0,
         durationMs: totalDurationMs,
         concurrency: this.concurrency,
+        maxParallelObserved: maxParallelObserved.value,
         layers,
         order,
         counts,
