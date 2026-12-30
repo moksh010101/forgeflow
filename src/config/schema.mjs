@@ -161,3 +161,24 @@ function validateTask(taskId, task, issues) {
     }
   }
 }
+
+/**
+ * Check an object for unknown keys and record "did you mean?" suggestions.
+ * @param {Record<string, any>} obj
+ * @param {string[]} allowed
+ * @param {string} prefix
+ * @param {Array<{ path: string, message: string, suggestion?: string }>} issues
+ */
+function checkUnknownKeys(obj, allowed, prefix, issues) {
+  const allowedSet = new Set(allowed);
+  for (const key of Object.keys(obj)) {
+    if (!allowedSet.has(key)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      issues.push({
+        path,
+        message: `Unknown configuration key "${key}"`,
+        suggestion: suggestClosestKey(key, allowed),
+      });
+    }
+  }
+}
