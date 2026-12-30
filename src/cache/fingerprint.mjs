@@ -20,3 +20,54 @@ export async function collectInputDigests(cwd, patterns) {
   digests.sort((a, b) => a.path.localeCompare(b.path));
   return digests;
 }
+
+/**
+ * Build deterministic component hashes for a task execution.
+ * @param {Record<string, any>} task
+ * @param {{ cwd: string, env?: Record<string, string | undefined>, depHashes?: Record<string, string> }} ctx
+ * @returns {Promise<{
+ *   key: string,
+ *   components: {
+ *     cmd: string,
+ *     inputs: string,
+ *     env: string,
+ *     deps: string,
+ *     platform: string,
+ *     outputs: string
+ *   },
+ *   files: Array<{ path: string, hash: string }>
+ * }>}
+ */
+export async function computeTaskFingerprint(task, ctx) {
+  const files = await collectInputDigests(ctx.cwd, task.inputs ?? []);
+  const cmdHash = hashJson(task.cmd ?? task.run?.toString() ?? '');
+  const inputsHash = hashJson(files);
+  const envKeys = Object.keys(task.env ?? {});
+  const mergedEnv = { ...(ctx.env ?? {}), ...(task.env ?? {}) };
+  const envHash = hashEnvSubset(mergedEnv, envKeys);
+  const depsHash = hashJson(ctx.depHashes ?? {});
+  const platformHash = hashJson({ node: process.version, platform: process.platform, arch: process.arch });
+  const outputsHash = hashJson([...(task.outputs ?? [])].sort());
+
+  const key = hashComposite([
+    ['cmd', cmdHash],
+    ['inputs', inputsHash],
+    ['env', envHash],
+    ['deps', depsHash],
+    ['platform', platformHash],
+    ['outputs', outputsHash],
+  ]);
+
+  return {
+    key,
+    components: {
+      cmd: cmdHash,
+      inputs: inputsHash,
+      env: envHash,
+      deps: depsHash,
+      platform: platformHash,
+      outputs: outputsHash,
+    },
+    files,
+  };
+}
