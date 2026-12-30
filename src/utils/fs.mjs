@@ -52,3 +52,31 @@ export async function readJsonOr(filePath, fallback) {
     throw err;
   }
 }
+
+/**
+ * Return a file fingerprint containing size, mtimeMs, and optional SHA-256 digest.
+ * @param {string} filePath
+ * @param {{ includeHash?: boolean }} [options]
+ * @returns {Promise<{ path: string, size: number, mtimeMs: number, hash?: string } | null>}
+ */
+export async function fingerprintFile(filePath, options = {}) {
+  try {
+    const st = await stat(filePath);
+    if (!st.isFile()) return null;
+    /** @type {{ path: string, size: number, mtimeMs: number, hash?: string }} */
+    const info = {
+      path: filePath,
+      size: st.size,
+      mtimeMs: st.mtimeMs,
+    };
+    if (options.includeHash) {
+      info.hash = await hashFile(filePath);
+    }
+    return info;
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
+}
