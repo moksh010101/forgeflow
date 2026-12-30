@@ -49,4 +49,91 @@ export class CacheStore {
       });
     }
   }
+
+  /**
+   * Check if a cache key exists in the store.
+   * @param {string} key
+   * @returns {Promise<boolean>}
+   */
+  async has(key) {
+    await this.init();
+    if (!this._index?.entries[key]) return false;
+    return pathExists(this.entryPath(key));
+  }
+
+  /**
+   * Store a JSON-serializable payload under a content-addressed key.
+   * @param {string} key
+   * @param {unknown} value
+   * @param {Record<string, unknown>} [meta]
+   * @returns {Promise<{ key: string, size: number, digest: string }>}
+   */
+  async set(key, value, meta = {}) {
+    await this.init();
+    const payload = JSON.stringify({ key, value, meta, storedAt: Date.now() });
+    const digest = hashString(payload);
+    const file = this.entryPath(key);
+    await atomicWriteText(file, payload);
+    const st = await stat(file);
+    const now = Date.now();
+    this._index.entries[key] = {
+      size: st.size,
+      createdAt: now,
+      lastAccess: now,
+      digest,
+      meta,
+    };
+    await this._saveIndex();
+    await this.evictIfNeeded();
+    return { key, size: st.size, digest };
+  }
+
+  /**
+   * Retrieve a cached payload by key, updating hit/miss counters and LRU timestamp.
+   * @param {string} key
+   * @returns {Promise<{ value: any, meta: Record<string, unknown>, storedAt: number, digest: string } | null>}
+   */
+  async get(key) {
+    await this.init();
+    const entry = this._index.entries[key];
+    const file = this.entryPath(key);
+    if (!entry || !(await pathExists(file))) {
+      this._index.misses += 1;
+      await this._saveIndex();
+      return null;
+    }
+    const raw = await readFile(file, 'utf8');
+    if (hashString(raw) !== entry.digest) {
+      delete this._index.entries[key];
+      await safeRemove(file);
+      this._index.misses += 1;
+      await this._saveIndex();
+      return null;
+    }
+    entry.lastAccess = Date.now();
+    this._index.hits += 1;
+    await this._saveIndex();
+    const parsed = JSON.parse(raw);
+    return { value: parsed.value, meta: parsed.meta ?? {}, storedAt: parsed.storedAt, digest: entry.digest };
+  }
+
+  /**
+   * Remove a single cache entry by key.
+   * @param {string} key
+   * @returns {Promise<boolean>}
+   */
+  async remove(key) {
+    await this.init();
+    const existed = Boolean(this._index.entries[key]);
+    delete this._index.entries[key];
+    await safeRemove(this.entryPath(key));
+    await this._saveIndex();
+    return existed;
+  }
+
+  async _saveIndex() {
+    await atomicWriteJson(this.indexFile, this._index);
+  }
+
+  async evictIfNeeded() {}
 }
