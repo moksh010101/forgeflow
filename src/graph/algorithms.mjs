@@ -264,3 +264,33 @@ export function criticalPath(graph, weightFn = () => 1) {
   path.reverse();
   return { path, totalWeight: maxDist, weights };
 }
+
+/**
+ * Detect diamond dependency patterns (a -> b, a -> c, b -> d, c -> d with b !== c).
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @returns {Array<{ top: string, left: string, right: string, bottom: string }>}
+ */
+export function detectDiamonds(graph) {
+  /** @type {Array<{ top: string, left: string, right: string, bottom: string }>} */
+  const diamonds = [];
+  const nodes = graph.nodes().sort();
+
+  for (const top of nodes) {
+    const children = graph.successors(top).sort();
+    if (children.length < 2) continue;
+    for (let i = 0; i < children.length; i += 1) {
+      for (let j = i + 1; j < children.length; j += 1) {
+        const left = children[i];
+        const right = children[j];
+        const leftNext = new Set(graph.successors(left));
+        const rightNext = graph.successors(right).sort();
+        for (const bottom of rightNext) {
+          if (leftNext.has(bottom)) {
+            diamonds.push({ top, left, right, bottom });
+          }
+        }
+      }
+    }
+  }
+  return diamonds;
+}
