@@ -164,7 +164,7 @@ export function interpolateDeep(value, ctx = {}, options = {}) {
   if (Array.isArray(value)) {
     return /** @type {T} */ (value.map((item) => interpolateDeep(item, ctx, options)));
   }
-  if (value && typeof value === 'object') {
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
     /** @type {Record<string, unknown>} */
     const out = {};
     for (const [k, v] of Object.entries(value)) {
