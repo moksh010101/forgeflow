@@ -103,3 +103,24 @@ export function hashEnvSubset(env, keys) {
   }
   return hashJson(subset);
 }
+
+/**
+ * Combine multiple tagged entries into a single collision-resistant SHA-256 digest.
+ * Each entry is length-prefixed so boundary shifts cannot collide.
+ * @param {Array<[string, unknown]>} entries
+ * @returns {string}
+ */
+export function hashComposite(entries) {
+  const hash = createHash('sha256');
+  for (const [tag, value] of entries) {
+    const serialized = typeof value === 'string' ? value : canonicalizeJson(value);
+    const tagBuf = Buffer.from(tag, 'utf8');
+    const valBuf = Buffer.from(serialized, 'utf8');
+    hash.update(`${tagBuf.length}:`);
+    hash.update(tagBuf);
+    hash.update(`=${valBuf.length}:`);
+    hash.update(valBuf);
+    hash.update('\n');
+  }
+  return hash.digest('hex');
+}
