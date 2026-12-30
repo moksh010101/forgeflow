@@ -6,6 +6,7 @@ import { CacheStore } from '../cache/store.mjs';
 import { checkOutputsExist, computeTaskFingerprint } from '../cache/fingerprint.mjs';
 import { evaluateCondition } from './conditions.mjs';
 import { executeTask, makeTaskResult } from './executor.mjs';
+import { interpolateDeep } from '../config/interpolate.mjs';
 import { executeWithRetry } from './retry.mjs';
 
 /**
@@ -176,12 +177,26 @@ export class Scheduler extends EventEmitter {
       await this.hooks.beforeTask?.(id, task, runCtx);
       await this.emitAsync('task:start', { id, task });
 
+      const resolvedTask = task.cmd
+        ? {
+            ...task,
+            cmd: interpolateDeep(task.cmd, {
+              env: { ...process.env, ...this.env, ...(task.env ?? {}) },
+              vars: this.vars,
+              matrix: task._matrix ?? {},
+              tasks: Object.fromEntries(
+                Object.entries(results).map(([tid, r]) => [tid, { stdout: r.stdout.trim(), stderr: r.stderr.trim(), output: r.output, status: r.status }]),
+              ),
+            }),
+          }
+        : task;
+
       const retryRes = await executeWithRetry(
         async (attempt) => {
           if (attempt > 1) {
             await this.emitAsync('task:retry', { id, attempt });
           }
-          return executeTask(id, task, {
+          return executeTask(id, resolvedTask, {
             cwd: this.cwd,
             env: this.env,
             signal: controller.signal,
