@@ -298,10 +298,14 @@ export class Scheduler extends EventEmitter {
         skipped: list.filter((r) => r.status === 'skipped').length,
         dryRun: list.filter((r) => r.status === 'dry-run').length,
       };
+      const sumTaskDurationMs = list.reduce((sum, r) => sum + (r.durationMs ?? 0), 0);
+      const speedup = totalDurationMs > 0 ? Number((sumTaskDurationMs / totalDurationMs).toFixed(2)) : 1;
       const cp = criticalPath(graph, (id) => results[id]?.durationMs ?? 0);
       const summary = {
         ok: !failedAny && counts.failed === 0,
         durationMs: totalDurationMs,
+        sumTaskDurationMs,
+        speedup,
         concurrency: this.concurrency,
         maxParallelObserved: maxParallelObserved.value,
         layers,
