@@ -1,0 +1,30 @@
+{
+  "name": "ml-training-pipeline",
+  "tasks": {
+    "download": {
+      "run": "echo fetching dataset"
+    },
+    "validate-data": {
+      "run": "echo validating schema",
+      "deps": ["download"]
+    },
+    "features": {
+      "run": "echo extracting features",
+      "deps": ["validate-data"]
+    },
+    "train": {
+      "run": "echo training model",
+      "deps": ["features"],
+      "matrix": {
+        "axes": {
+          "lr": ["0.001", "0.01"],
+          "batch": ["32", "64"]
+        }
+      }
+    },
+    "evaluate": {
+      "run": "echo evaluating candidates",
+      "deps": ["train"]
+    }
+  }
+}
