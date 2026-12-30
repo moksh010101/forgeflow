@@ -41,3 +41,46 @@ export function exportAsciiTree(graph, options = {}) {
   });
   return lines.join('\n');
 }
+
+/**
+ * Render a DAG as Graphviz DOT markup.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @param {{ name?: string, rankdir?: 'LR' | 'TB', status?: Record<string, string> }} [options]
+ * @returns {string}
+ */
+export function exportDot(graph, options = {}) {
+  const name = options.name ?? 'forgeflow';
+  const rankdir = options.rankdir ?? 'LR';
+  const status = options.status ?? {};
+  const colors = {
+    passed: '#22c55e',
+    cached: '#06b6d4',
+    failed: '#ef4444',
+    skipped: '#94a3b8',
+    running: '#eab308',
+  };
+
+  const lines = [
+    `digraph "${escapeDot(name)}" {`,
+    `  rankdir=${rankdir};`,
+    '  node [shape=box, style=rounded, fontname="monospace"];',
+  ];
+
+  for (const id of graph.nodes().sort()) {
+    const st = status[id];
+    const fill = st && st in colors ? `, style="rounded,filled", fillcolor="${colors[st]}"` : '';
+    lines.push(`  "${escapeDot(id)}" [label="${escapeDot(id)}"${fill}];`);
+  }
+
+  for (const [from, to] of graph.edges().sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))) {
+    lines.push(`  "${escapeDot(from)}" -> "${escapeDot(to)}";`);
+  }
+
+  lines.push('}');
+  return lines.join('\n');
+}
+
+/** @param {string} str */
+function escapeDot(str) {
+  return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
