@@ -80,3 +80,56 @@ export async function fingerprintFile(filePath, options = {}) {
     throw err;
   }
 }
+
+/**
+ * Convert a glob pattern supporting `**`, `*`, `?`, and `[...]` into a RegExp.
+ * @param {string} pattern
+ * @returns {RegExp}
+ */
+export function globToRegExp(pattern) {
+  const normalized = pattern.replace(/^\.\//, '');
+  let re = '^';
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i];
+    if (ch === '*') {
+      if (normalized[i + 1] === '*') {
+        if (normalized[i + 2] === '/') {
+          re += '(?:.*/)?';
+          i += 2;
+        } else {
+          re += '.*';
+          i += 1;
+        }
+      } else {
+        re += '[^/]*';
+      }
+    } else if (ch === '?') {
+      re += '[^/]';
+    } else if (ch === '[') {
+      const end = normalized.indexOf(']', i + 1);
+      if (end === -1) {
+        re += '\\[';
+      } else {
+        const cls = normalized.slice(i + 1, end).replace(/^!/, '^');
+        re += `[${cls}]`;
+        i = end;
+      }
+    } else if ('.+^${}()|[]\\'.includes(ch)) {
+      re += `\\${ch}`;
+    } else {
+      re += ch;
+    }
+  }
+  re += '$';
+  return new RegExp(re);
+}
+
+/**
+ * Test whether a relative path matches a glob pattern.
+ * @param {string} candidate
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+export function matchGlob(candidate, pattern) {
+  return globToRegExp(pattern).test(candidate.replace(/^\.\//, ''));
+}
