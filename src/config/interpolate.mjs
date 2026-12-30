@@ -148,3 +148,29 @@ export function interpolateString(template, ctx = {}, options = {}) {
 
   return out;
 }
+
+/**
+ * Recursively interpolate all strings in an object or array.
+ * @template T
+ * @param {T} value
+ * @param {{ env?: Record<string, string | undefined>, vars?: Record<string, any>, tasks?: Record<string, any>, matrix?: Record<string, any> }} [ctx]
+ * @param {{ strict?: boolean }} [options]
+ * @returns {T}
+ */
+export function interpolateDeep(value, ctx = {}, options = {}) {
+  if (typeof value === 'string') {
+    return /** @type {T} */ (interpolateString(value, ctx, options));
+  }
+  if (Array.isArray(value)) {
+    return /** @type {T} */ (value.map((item) => interpolateDeep(item, ctx, options)));
+  }
+  if (value && typeof value === 'object') {
+    /** @type {Record<string, unknown>} */
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = interpolateDeep(v, ctx, options);
+    }
+    return /** @type {T} */ (out);
+  }
+  return value;
+}
