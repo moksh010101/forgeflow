@@ -333,3 +333,29 @@ export async function executeTask(taskId, task, options = {}) {
     timeoutMs,
   });
 }
+
+/**
+ * Build a standardized TaskResult object for synthetic states (cached, skipped, dry-run).
+ * @param {string} id
+ * @param {'passed' | 'failed' | 'cached' | 'skipped' | 'dry-run'} status
+ * @param {Partial<TaskResult>} [extra]
+ * @returns {TaskResult}
+ */
+export function makeTaskResult(id, status, extra = {}) {
+  return {
+    id,
+    status,
+    exitCode: extra.exitCode ?? (status === 'failed' ? 1 : 0),
+    signal: extra.signal ?? null,
+    durationMs: extra.durationMs ?? 0,
+    stdout: extra.stdout ?? '',
+    stderr: extra.stderr ?? '',
+    attempts: extra.attempts ?? 0,
+    timedOut: extra.timedOut ?? false,
+    aborted: extra.aborted ?? false,
+    ...(extra.output !== undefined ? { output: extra.output } : {}),
+    ...(extra.cacheKey ? { cacheKey: extra.cacheKey } : {}),
+    ...(extra.reason ? { reason: extra.reason } : {}),
+    ...(extra.error ? { error: extra.error } : {}),
+  };
+}
