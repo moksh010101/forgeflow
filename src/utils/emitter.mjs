@@ -90,6 +90,56 @@ export class EventEmitter {
   }
 
   /**
+   * Return the number of listeners registered for a given pattern (or total if omitted).
+   * @param {string} [event]
+   * @returns {number}
+   */
+  listenerCount(event) {
+    if (event !== undefined) {
+      return this._listeners.get(event)?.length ?? 0;
+    }
+    let total = 0;
+    for (const list of this._listeners.values()) total += list.length;
+    return total;
+  }
+
+  /**
+   * Remove all listeners for an event, or all listeners entirely.
+   * @param {string} [event]
+   */
+  removeAllListeners(event) {
+    if (event !== undefined) {
+      this._listeners.delete(event);
+    } else {
+      this._listeners.clear();
+    }
+  }
+
+  /**
+   * Wait for the next occurrence of an event.
+   * @param {string} event
+   * @param {{ timeoutMs?: number }} [options]
+   * @returns {Promise<any[]>}
+   */
+  waitFor(event, options = {}) {
+    return new Promise((resolve, reject) => {
+      /** @type {ReturnType<typeof setTimeout> | undefined} */
+      let timer;
+      const off = this.once(event, (...args) => {
+        if (timer) clearTimeout(timer);
+        resolve(args);
+      });
+      if (options.timeoutMs !== undefined && options.timeoutMs > 0) {
+        timer = setTimeout(() => {
+          off();
+          reject(new Error(`Timed out waiting for event "${event}" after ${options.timeoutMs}ms`));
+        }, options.timeoutMs);
+        timer.unref?.();
+      }
+    });
+  }
+
+  /**
    * Collect listeners matching an event name.
    * @param {string} event
    * @returns {Array<{ key: string, entry: { fn: Function, once: boolean } }>}
