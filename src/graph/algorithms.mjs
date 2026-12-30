@@ -294,3 +294,32 @@ export function detectDiamonds(graph) {
   }
   return diamonds;
 }
+
+/**
+ * Inspect a graph and return structural diagnostics.
+ * @param {import('./dag.mjs').DirectedGraph<any>} graph
+ * @returns {{
+ *   valid: boolean,
+ *   nodeCount: number,
+ *   edgeCount: number,
+ *   roots: string[],
+ *   leaves: string[],
+ *   depth: number,
+ *   cycle: string[] | null,
+ *   diamonds: Array<{ top: string, left: string, right: string, bottom: string }>
+ * }}
+ */
+export function validateGraph(graph) {
+  const cycle = findCycle(graph);
+  const layers = cycle ? [] : executionLayers(graph);
+  return {
+    valid: cycle === null,
+    nodeCount: graph.size,
+    edgeCount: graph.edgeCount,
+    roots: graph.roots(),
+    leaves: graph.leaves(),
+    depth: layers.length,
+    cycle,
+    diamonds: cycle ? [] : detectDiamonds(graph),
+  };
+}
