@@ -91,3 +91,50 @@ export function explainFingerprintDiff(previous, current) {
   }
   return reasons;
 }
+
+/**
+ * Check whether all declared output files exist relative to cwd.
+ * @param {string} cwd
+ * @param {string[]} outputs
+ * @returns {Promise<{ allExist: boolean, missing: string[] }>}
+ */
+export async function checkOutputsExist(cwd, outputs = []) {
+  const missing = [];
+  for (const rel of outputs) {
+    if (!(await pathExists(join(cwd, rel)))) {
+      missing.push(rel);
+    }
+  }
+  return { allExist: missing.length === 0, missing };
+}
+
+/**
+ * Determine whether a task is up-to-date relative to a CacheStore.
+ * @param {import('./store.mjs').CacheStore} store
+ * @param {string} taskId
+ * @param {Record<string, any>} task
+ * @param {{ cwd: string, env?: Record<string, string | undefined>, depHashes?: Record<string, string> }} ctx
+ * @returns {Promise<{ upToDate: boolean, key: string, reasons: string[], fingerprint: any }>}
+ */
+export async function isTaskUpToDate(store, taskId, task, ctx) {
+  const fingerprint = await computeTaskFingerprint(task, ctx);
+  const cached = await store.get(fingerprint.key);
+  if (!cached) {
+    return {
+      upToDate: false,
+      key: fingerprint.key,
+      reasons: [`cache miss for "${taskId}"`],
+      fingerprint,
+    };
+  }
+  const outCheck = await checkOutputsExist(ctx.cwd, task.outputs ?? []);
+  if (!outCheck.allExist) {
+    return {
+      upToDate: false,
+      key: fingerprint.key,
+      reasons: [`missing outputs: ${outCheck.missing.join(', ')}`],
+      fingerprint,
+    };
+  }
+  return { upToDate: true, key: fingerprint.key, reasons: [], fingerprint };
+}
