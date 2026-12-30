@@ -100,3 +100,71 @@ export function isRetryable(resultOrError, attempt, cfg) {
   }
   return true;
 }
+
+/**
+ * Sleep for `ms` milliseconds, cancelling immediately when `signal` aborts.
+ * @param {number} ms
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<void>}
+ */
+function sleep(ms, signal) {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Execute an async task operation with retry policy and attempt tracking.
+ * @template T
+ * @param {(attempt: number) => Promise<T>} fn
+ * @param {number | RetryConfig | undefined} retryConfig
+ * @param {{
+ *   signal?: AbortSignal,
+ *   randomFn?: () => number,
+ *   shouldRetryResult?: (res: T) => boolean,
+ *   onRetry?: (info: { attempt: number, nextAttempt: number, delayMs: number, error?: unknown, result?: T }) => void
+ * }} [options]
+ * @returns {Promise<{ value: T, attempts: number, delaysMs: number[] }>}
+ */
+export async function executeWithRetry(fn, retryConfig, options = {}) {
+  const cfg = normalizeRetryConfig(retryConfig);
+  const maxAttempts = 1 + cfg.attempts;
+  /** @type {number[]} */
+  const delaysMs = [];
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const value = await fn(attempt);
+      const failedResult = options.shouldRetryResult ? options.shouldRetryResult(value) : false;
+      if (!failedResult || attempt >= maxAttempts || !isRetryable(value, attempt, cfg)) {
+        return { value, attempts: attempt, delaysMs };
+      }
+      const delayMs = computeRetryDelay(attempt, cfg, options.randomFn);
+      delaysMs.push(delayMs);
+      options.onRetry?.({ attempt, nextAttempt: attempt + 1, delayMs, result: value });
+      await sleep(delayMs, options.signal);
+    } catch (err) {
+      if (attempt >= maxAttempts || options.signal?.aborted || !isRetryable(err, attempt, cfg)) {
+        throw err;
+      }
+      const delayMs = computeRetryDelay(attempt, cfg, options.randomFn);
+      delaysMs.push(delayMs);
+      options.onRetry?.({ attempt, nextAttempt: attempt + 1, delayMs, error: err });
+      await sleep(delayMs, options.signal);
+    }
+  }
+  throw new Error('Retry loop exhausted unexpectedly');
+}
